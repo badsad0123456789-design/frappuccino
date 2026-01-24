@@ -58,3 +58,15 @@ CREATE TABLE inventory_transactions (
     created_at TIMESTAMP WITH TIME ZONE,
     inventory_id INTEGER REFERENCES inventory(id)
 );
+
+CREATE INDEX idx_menu_items_name ON menu_items(name);
+CREATE INDEX idx_menu_items_category ON menu_items(category);
+
+CREATE INDEX idx_menu_description ON menu_items USING gin(to_tsvector('english', description));
+
+CREATE INDEX idx_order_items_order_id ON order_items(order_id);
+
+CREATE INDEX idx_orders_customer ON orders(customer_name);
+CREATE INDEX idx_orders_status ON orders(status); 
+
+CREATE INDEX idx_inventory_name ON inventory(name);
