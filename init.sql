@@ -72,3 +72,28 @@ CREATE INDEX idx_orders_status ON orders(status);
 CREATE INDEX idx_inventory_name ON inventory(name);
 
 
+INSERT INTO inventory (name, quantity, unit, last_updated)
+VALUES 
+    ('Espresso Beans', 5000, 'g', NOW()),
+    ('Milk', 10000, 'ml', NOW()),
+    ('Sugar', 10000, 'g', NOW()),
+    ('Syrup Popcorn', 3000, 'ml', NOW()),
+    ('Syrup Hazelnuts', 3000, 'ml', NOW()),
+    ('Syrup Chocolate', 3000, 'ml', NOW()),
+
+    ('Tapioca Pearls', 5000, 'g', NOW()),
+    ('Black Tea', 2000, 'g', NOW()),
+    ('Syrup Sugar', 3000, 'ml', NOW()),
+
+    ('Small Cups', 300, 'pcs', NOW()),
+    ('Small Lids', 300, 'pcs', NOW()),
+    ('Medium Cups', 300, 'pcs', NOW()),
+    ('Medium Lids', 300, 'pcs', NOW()),
+    ('Large Cups', 300, 'pcs', NOW()),
+    ('Large Lids', 300, 'pcs', NOW()),
+    ('Tubes', 300, 'pcs', NOW()),
+
+    ('Nuts', 80, 'pcs', NOW()),
+    ('Donuts', 50, 'pcs', NOW()),
+    ('Sandwiches', 30, 'pcs', NOW()),
+    ('Hot-Dogs', 30, 'pcs', NOW());
