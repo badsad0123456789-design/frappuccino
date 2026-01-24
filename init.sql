@@ -5,7 +5,7 @@ CREATE TABLE inventory (
     name VARCHAR(50),
     quantity INTEGER,
     unit VARCHAR(50),
-    last_updated TIMESTAMP WITH TIME ZONE
+    last_updated TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
 CREATE TABLE menu_items (
@@ -23,8 +23,8 @@ CREATE TABLE orders (
     customer_name VARCHAR(50),
     status order_status,
     total_amount DECIMAL,
-    created_at TIMESTAMP WITH TIME ZONE,
-    updated__at TIMESTAMP WITH TIME ZONE
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
 CREATE TABLE order_items (
@@ -45,17 +45,17 @@ CREATE TABLE menu_item_ingredients (
 
 CREATE TABLE price_history (
     id SERIAL PRIMARY KEY,
-    menu_item_id INTEGER REFERENCES menu_items,
+    menu_item_id INTEGER REFERENCES menu_items(id)
     old_price DECIMAL,
     new_price DECIMAL,
-    changed_at TIMESTAMP WITH TIME ZONE
+    changed_at TIMESTAMP WITH TIME ZONE DEFAULT()
 );
 
 CREATE TABLE inventory_transactions (
     id SERIAL PRIMARY KEY,
     quantity FLOAT,
     reason VARCHAR(70),
-    created_at TIMESTAMP WITH TIME ZONE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     inventory_id INTEGER REFERENCES inventory(id)
 );
 
@@ -70,3 +70,5 @@ CREATE INDEX idx_orders_customer ON orders(customer_name);
 CREATE INDEX idx_orders_status ON orders(status); 
 
 CREATE INDEX idx_inventory_name ON inventory(name);
+
+
