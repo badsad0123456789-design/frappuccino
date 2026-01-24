@@ -1,0 +1,60 @@
+CREATE TYPE order_status AS ENUM ('open', 'closed', 'canceled');
+
+CREATE TABLE inventory (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(50),
+    quantity INTEGER,
+    unit VARCHAR(50),
+    last_updated TIMESTAMP WITH TIME ZONE
+);
+
+CREATE TABLE menu_items (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(50),
+    description VARCHAR(150),
+    price DECIMAL,
+    category VARCHAR(50),
+    tags TEXT[],
+    is_available BOOLEAN
+);
+
+CREATE TABLE orders (
+    id SERIAL PRIMARY KEY,
+    customer_name VARCHAR(50),
+    status order_status,
+    total_amount DECIMAL,
+    created_at TIMESTAMP WITH TIME ZONE,
+    updated__at TIMESTAMP WITH TIME ZONE
+);
+
+CREATE TABLE order_items (
+    id SERIAL PRIMARY KEY,
+    menu_item_id INTEGER REFERENCES menu_items(id),
+    quantity INTEGER,
+    price_at_order DECIMAL,
+    customization JSONB,
+    order_id INTEGER REFERENCES orders(id)
+);
+
+CREATE TABLE menu_item_ingredients (
+    id SERIAL PRIMARY KEY,
+    inventory_id INTEGER REFERENCES inventory(id),
+    quantity_required INTEGER,
+    menu_item_id INTEGER REFERENCES menu_items(id)
+);
+
+CREATE TABLE price_history (
+    id SERIAL PRIMARY KEY,
+    menu_item_id INTEGER REFERENCES menu_items,
+    old_price DECIMAL,
+    new_price DECIMAL,
+    changed_at TIMESTAMP WITH TIME ZONE
+);
+
+CREATE TABLE inventory_transactions (
+    id SERIAL PRIMARY KEY,
+    quantity FLOAT,
+    reason VARCHAR(70),
+    created_at TIMESTAMP WITH TIME ZONE,
+    inventory_id INTEGER REFERENCES inventory(id)
+);
