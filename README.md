@@ -1,3 +1,3 @@
 # frappuccino
 
-![erd](frapuccino/erd.png)
+![erd.png](frapuccino/erd.png)
