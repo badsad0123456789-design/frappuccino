@@ -80,6 +80,7 @@ VALUES
     ('Syrup Popcorn', 3000, 'ml', NOW()),
     ('Syrup Hazelnuts', 3000, 'ml', NOW()),
     ('Syrup Chocolate', 3000, 'ml', NOW()),
+    ('Water', 10000, 'ml', NOW()),
 
     ('Tapioca Pearls', 5000, 'g', NOW()),
     ('Black Tea', 2000, 'g', NOW()),
@@ -97,3 +98,46 @@ VALUES
     ('Donuts', 50, 'pcs', NOW()),
     ('Sandwiches', 30, 'pcs', NOW()),
     ('Hot-Dogs', 30, 'pcs', NOW());
+
+
+INSERT INTO menu_items (name, description, price, category, tags, is_available) 
+VALUES
+    ('Espresso', 'Classic Espresso: A concentrated energy boost with a dense golden crema, rich aroma, and a deep balance of chocolatey bitterness.', 990, 'Coffee', ARRAY['hot', 'caffeine'], true),
+    ('Latte', 'Latte: A smooth blend of rich espresso and velvety steamed milk, topped with a light layer of foam. Perfect for a creamy, mild coffee break.', 1450, 'Coffee', ARRAY['hot', 'caffeine', 'milk'], true),
+    ('Capuccino', 'Cappuccino: A bold shot of espresso topped with equal parts steamed milk and a thick, airy layer of foam. Rich, creamy, and classic.', 1350, 'Coffee', ARRAY['hot', 'more caffeine', 'small milk'], true);
+
+INSERT INTO menu_item_ingredients (inventory_id, quantity_required, menu_item_id)
+VALUES 
+    (1, 18, 1),
+    (7, 40, 1),
+
+    (1, 18, 2),  
+    (7, 40, 2),  
+    (2, 250, 2), 
+    (13, 1, 2),  
+    (14, 1, 2),
+
+    (1, 18, 2),
+    (7, 40, 2),
+    (2, 250, 2),
+    (13, 1, 2),
+    (14, 1, 2);
+
+ --ПРИМЕРЫ ДЛЯ НАПИСАНИЯ АВТОМОТИЗАЦИИ или триггеров:   
+
+INSERT INTO orders (customer_name, status, total_amount, created_at, updated_at)
+VALUES 
+    ('Kanat', 'open', 1450, NOW(), NOW());
+
+INSERT INTO order_items (menu_item_id, quantity, price_at_order, customization, order_id)
+VALUES 
+    (2, 1, 1450, '{"syrup": "Popcorn", "extra": "none"}', 1);
+
+INSERT INTO price_history (menu_item_id, old_price, new_price, changed_at)
+VALUES
+    (2, 1450, 1600, NOW());
+
+INSERT INTO inventory_transactions (quantity, reason, created_at, inventory_id)
+VALUES
+    (1, order, NOW(), 1);
+
