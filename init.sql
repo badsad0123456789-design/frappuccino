@@ -126,73 +126,100 @@ VALUES
 
  --ПРИМЕРЫ ДЛЯ НАПИСАНИЯ АВТОМОТИЗАЦИИ или триггеров:   
 
-INSERT INTO orders (customer_name, status, total_amount, created_at, updated_at)
-VALUES 
-    ('Kanat', 'open', 1450, NOW(), NOW());
+-- INSERT INTO orders (customer_name, status, total_amount, created_at, updated_at)
+-- VALUES 
+--     ('Kanat', 'open', 1450, NOW(), NOW());
 
-INSERT INTO order_items (menu_item_id, quantity, price_at_order, customization, order_id)
-VALUES 
-    (2, 1, 1450, '{"syrup": "Popcorn", "extra": "none"}', 1);
+-- INSERT INTO order_items (menu_item_id, quantity, price_at_order, customization, order_id)
+-- VALUES 
+--     (2, 1, 1450, '{"syrup": "Popcorn", "extra": "none"}', 1);
 
-INSERT INTO price_history (menu_item_id, old_price, new_price, changed_at)
-VALUES
-    (2, 1450, 1600, NOW());
+-- INSERT INTO price_history (menu_item_id, old_price, new_price, changed_at)
+-- VALUES
+--     (2, 1450, 1600, NOW());
 
-INSERT INTO inventory_transactions (quantity, reason, created_at, inventory_id)
-VALUES
-    (1, 'order', NOW(), 1);
+-- INSERT INTO inventory_transactions (quantity, reason, created_at, inventory_id)
+-- VALUES
+--     (1, 'order', NOW(), 1);
 
-UPDATE inventory SET quantity = quantity -18 WHERE id = 1;
+-- UPDATE inventory SET quantity = quantity -18 WHERE id = 1;
 
 
 
-SELECT menu_item_ingredients.inventory_id,
-    (order_items.quantity * menu_item_ingredients.quantity_required) AS total_usage
-FROM menu_item_ingredients
-
-INNER JOIN order_items 
-ON menu_item_ingredients.menu_item_id = order_items.menu_item_id
-
-WHERE order_items.order_id = 1;
-
-UPDATE inventory 
-SET quantity = inventory.quantity - subquery.total_usage
-FROM (
-   SELECT inventory_id, SUM(order_items.quantity * menu_item_ingredients.quantity_required) AS total_usage
-    FROM order_items
-    INNER JOIN menu_item_ingredients
-    ON menu_item_ingredients.menu_item_id = order_items.menu_item_id
-    WHERE order_items.order_id = 1
-    GROUP BY inventory_id;
-) AS subquery
-WHERE inventory.id = subquery.inventory_id;
 
 
 CREATE OR REPLACE FUNCTION update_inventory_on_order_close()
 RETURNS TRIGGER AS $$
 BEGIN
+    -- 1. ЛОГИКА ПРИ ЗАКРЫТИИ ЗАКАЗА
     IF (NEW.status = 'closed' AND OLD.status != 'closed') THEN
         
-        UPDATE inventory 
-        SET quantity = inventory.quantity - subquery.total_usage
-        FROM (
-            SELECT 
-                mi_ing.inventory_id, 
-                SUM(oi.quantity * mi_ing.quantity_required) AS total_usage
-            FROM order_items oi
-            INNER JOIN menu_item_ingredients mi_ing 
-                ON mi_ing.menu_item_id = oi.menu_item_id
-            WHERE oi.order_id = NEW.id -- Используем ID заказа, который закрыли
-            GROUP BY mi_ing.inventory_id
-        ) AS subquery
-        WHERE inventory.id = subquery.inventory_id;
+        -- Сначала ПРОВЕРЯЕМ, хватает ли ингредиентов
+        IF EXISTS (
+            SELECT 1
+            FROM inventory i
+            JOIN (
+                SELECT mi_ing.inventory_id, SUM(oi.quantity * mi_ing.quantity_required) AS needed
+                FROM order_items oi
+                JOIN menu_item_ingredients mi_ing ON mi_ing.menu_item_id = oi.menu_item_id
+                WHERE oi.order_id = NEW.id
+                GROUP BY mi_ing.inventory_id
+            ) AS subquery ON i.id = subquery.inventory_id
+            WHERE i.quantity < subquery.needed
+        ) THEN
+            -- Если чего-то не хватает, прерываем всё и выводим ошибку
+            RAISE EXCEPTION 'Ошибка: Недостаточно ингредиентов на складе для закрытия заказа #%', NEW.id;
+        END IF;
 
+        -- Если проверка прошла успешно — СПИСЫВАЕМ
+        WITH dropped_inventory AS (
+            UPDATE inventory 
+            SET quantity = inventory.quantity - subquery.total_usage
+            FROM (
+                SELECT 
+                    mi_ing.inventory_id, 
+                    SUM(oi.quantity * mi_ing.quantity_required) AS total_usage
+                FROM order_items oi
+                INNER JOIN menu_item_ingredients mi_ing ON mi_ing.menu_item_id = oi.menu_item_id
+                WHERE oi.order_id = NEW.id
+                GROUP BY mi_ing.inventory_id
+            ) AS subquery
+            WHERE inventory.id = subquery.inventory_id
+            RETURNING subquery.inventory_id, subquery.total_usage
+        )
+        INSERT INTO inventory_transactions (inventory_id, quantity, reason)
+        SELECT inventory_id, -total_usage, 'Order #' || NEW.id
+        FROM dropped_inventory;
+
+    -- 2. ЛОГИКА ПРИ ОТМЕНЕ (ВОЗВРАТ ТОВАРА)
+    ELSIF (NEW.status = 'canceled' AND OLD.status = 'closed') THEN
+        WITH returned_inventory AS (
+            UPDATE inventory 
+            SET quantity = inventory.quantity + subquery.total_usage
+            FROM (
+                SELECT 
+                    mi_ing.inventory_id, 
+                    SUM(oi.quantity * mi_ing.quantity_required) AS total_usage
+                FROM order_items oi
+                INNER JOIN menu_item_ingredients mi_ing ON mi_ing.menu_item_id = oi.menu_item_id
+                WHERE oi.order_id = NEW.id
+                GROUP BY mi_ing.inventory_id
+            ) AS subquery
+            WHERE inventory.id = subquery.inventory_id
+            RETURNING subquery.inventory_id, subquery.total_usage
+        )
+        INSERT INTO inventory_transactions (inventory_id, quantity, reason)
+        SELECT inventory_id, total_usage, 'Cancel Order #' || NEW.id
+        FROM returned_inventory;
+   
     END IF;
 
     RETURN NEW;
 END;
 $$ LANGUAGE plpgsql;
 
+-- Пересоздаем триггер
+DROP TRIGGER IF EXISTS trigger_order_close ON orders;
 CREATE TRIGGER trigger_order_close
 AFTER UPDATE ON orders
 FOR EACH ROW
