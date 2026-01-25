@@ -7,6 +7,7 @@ CREATE TABLE inventory (
     unit VARCHAR(50),
     last_updated TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
+ALTER TABLE inventory ADD CONSTRAINT check_positiive_inventory CHECK (quantity >= 0);
 
 CREATE TABLE menu_items (
     id SERIAL PRIMARY KEY,
@@ -61,14 +62,10 @@ CREATE TABLE inventory_transactions (
 
 CREATE INDEX idx_menu_items_name ON menu_items(name);
 CREATE INDEX idx_menu_items_category ON menu_items(category);
-
 CREATE INDEX idx_menu_description ON menu_items USING gin(to_tsvector('english', description));
-
 CREATE INDEX idx_order_items_order_id ON order_items(order_id);
-
 CREATE INDEX idx_orders_customer ON orders(customer_name);
-CREATE INDEX idx_orders_status ON orders(status); 
-
+CREATE INDEX idx_orders_status ON orders(status);
 CREATE INDEX idx_inventory_name ON inventory(name);
 
 
@@ -104,7 +101,12 @@ INSERT INTO menu_items (name, description, price, category, tags, is_available)
 VALUES
     ('Espresso', 'Classic Espresso: A concentrated energy boost with a dense golden crema, rich aroma, and a deep balance of chocolatey bitterness.', 990, 'Coffee', ARRAY['hot', 'caffeine'], true),
     ('Latte', 'Latte: A smooth blend of rich espresso and velvety steamed milk, topped with a light layer of foam. Perfect for a creamy, mild coffee break.', 1450, 'Coffee', ARRAY['hot', 'caffeine', 'milk'], true),
-    ('Capuccino', 'Cappuccino: A bold shot of espresso topped with equal parts steamed milk and a thick, airy layer of foam. Rich, creamy, and classic.', 1350, 'Coffee', ARRAY['hot', 'more caffeine', 'small milk'], true);
+    ('Capuccino', 'Cappuccino: A bold shot of espresso topped with equal parts steamed milk and a thick, airy layer of foam. Rich, creamy, and classic.', 1350, 'Coffee', ARRAY['hot', 'more caffeine', 'small milk'], true),
+    ('Green Tea', 'Organic green tea from Japan', 800, 'Tea', ARRAY['hot', 'healthy'], true),
+    ('Chocolate Muffin', 'Rich chocolate muffin with chips', 600, 'Bakery', ARRAY['sweet', 'snack'], true),
+    ('Croissant', 'Classic buttery French pastry', 550, 'Bakery', ARRAY['snack', 'breakfast'], true),
+    ('Iced Caramel Latte', 'Espresso with cold milk and caramel', 1600, 'Coffee', ARRAY['cold', 'sweet'], true),
+    ('Black Tea', 'Strong Assam black tea', 700, 'Tea', ARRAY['hot', 'classic'], true);
 
 INSERT INTO menu_item_ingredients (inventory_id, quantity_required, menu_item_id)
 VALUES 
@@ -121,7 +123,22 @@ VALUES
     (7, 40, 3),
     (2, 200, 3),
     (13, 1, 3),
-    (14, 1, 3);
+    (14, 1, 3),
+    (9, 3, 4),   -- Зеленый чай (3г) на порцию
+    (19, 1, 5),  -- 1 Маффин
+    (20, 1, 6),  -- 1 Круассан
+
+    (1, 18, 7),  -- Кофе для айс латте
+    (2, 200, 7), -- Молоко для айс латте
+    (6, 20, 7);  -- Сироп шоколад (вместо карамели для примера)
+
+INSERT INTO price_history (menu_item_id, old_price, new_price, changed_at) 
+VALUES
+    (1, 900, 990, NOW() - INTERVAL '2 months'),
+    (2, 1300, 1450, NOW() - INTERVAL '1 month'),
+    (3, 1200, 1350, NOW() - INTERVAL '15 days'),
+    (4, 750, 800, NOW() - INTERVAL '3 months'),
+    (5, 550, 600, NOW() - INTERVAL '10 days');
 
 
  --ПРИМЕРЫ ДЛЯ НАПИСАНИЯ АВТОМОТИЗАЦИИ или триггеров:   
@@ -146,6 +163,25 @@ VALUES
 
 
 
+
+
+
+CREATE OR REPLACE FUNCTION log_status_change()
+RETURNS TRIGGER AS $$
+BEGIN
+    IF (OLD.status IS DISTINCT FROM NEW.status) THEN
+        INSERT INTO order_status_history (order_id, old_status, new_status)
+        VALUES (NEW.id, OLD.status, NEW.status);
+        NEW.updated_at = NOW();
+    END IF;
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trigger_log_status
+BEFORE UPDATE ON orders
+FOR EACH ROW
+EXECUTE FUNCTION log_status_change();
 
 
 CREATE OR REPLACE FUNCTION update_inventory_on_order_close()
