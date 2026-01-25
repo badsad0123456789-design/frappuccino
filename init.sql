@@ -45,10 +45,10 @@ CREATE TABLE menu_item_ingredients (
 
 CREATE TABLE price_history (
     id SERIAL PRIMARY KEY,
-    menu_item_id INTEGER REFERENCES menu_items(id)
+    menu_item_id INTEGER REFERENCES menu_items(id),
     old_price DECIMAL,
     new_price DECIMAL,
-    changed_at TIMESTAMP WITH TIME ZONE DEFAULT()
+    changed_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
 CREATE TABLE inventory_transactions (
@@ -116,12 +116,13 @@ VALUES
     (2, 250, 2), 
     (13, 1, 2),  
     (14, 1, 2),
+   
+    (1, 36, 3),
+    (7, 40, 3),
+    (2, 200, 3),
+    (13, 1, 3),
+    (14, 1, 3);
 
-    (1, 18, 2),
-    (7, 40, 2),
-    (2, 250, 2),
-    (13, 1, 2),
-    (14, 1, 2);
 
  --ПРИМЕРЫ ДЛЯ НАПИСАНИЯ АВТОМОТИЗАЦИИ или триггеров:   
 
@@ -139,5 +140,62 @@ VALUES
 
 INSERT INTO inventory_transactions (quantity, reason, created_at, inventory_id)
 VALUES
-    (1, order, NOW(), 1);
+    (1, 'order', NOW(), 1);
+
+UPDATE inventory SET quantity = quantity -18 WHERE id = 1;
+
+
+
+SELECT menu_item_ingredients.inventory_id,
+    (order_items.quantity * menu_item_ingredients.quantity_required) AS total_usage
+FROM menu_item_ingredients
+
+INNER JOIN order_items 
+ON menu_item_ingredients.menu_item_id = order_items.menu_item_id
+
+WHERE order_items.order_id = 1;
+
+UPDATE inventory 
+SET quantity = inventory.quantity - subquery.total_usage
+FROM (
+   SELECT inventory_id, SUM(order_items.quantity * menu_item_ingredients.quantity_required) AS total_usage
+    FROM order_items
+    INNER JOIN menu_item_ingredients
+    ON menu_item_ingredients.menu_item_id = order_items.menu_item_id
+    WHERE order_items.order_id = 1
+    GROUP BY inventory_id;
+) AS subquery
+WHERE inventory.id = subquery.inventory_id;
+
+
+CREATE OR REPLACE FUNCTION update_inventory_on_order_close()
+RETURNS TRIGGER AS $$
+BEGIN
+    IF (NEW.status = 'closed' AND OLD.status != 'closed') THEN
+        
+        UPDATE inventory 
+        SET quantity = inventory.quantity - subquery.total_usage
+        FROM (
+            SELECT 
+                mi_ing.inventory_id, 
+                SUM(oi.quantity * mi_ing.quantity_required) AS total_usage
+            FROM order_items oi
+            INNER JOIN menu_item_ingredients mi_ing 
+                ON mi_ing.menu_item_id = oi.menu_item_id
+            WHERE oi.order_id = NEW.id -- Используем ID заказа, который закрыли
+            GROUP BY mi_ing.inventory_id
+        ) AS subquery
+        WHERE inventory.id = subquery.inventory_id;
+
+    END IF;
+
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trigger_order_close
+AFTER UPDATE ON orders
+FOR EACH ROW
+EXECUTE FUNCTION update_inventory_on_order_close();
+
 
