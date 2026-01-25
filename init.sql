@@ -1,4 +1,7 @@
-CREATE TYPE order_status AS ENUM ('open', 'closed', 'canceled');
+CREATE TYPE order_status AS ENUM ('open', 'closed', 'canceled', 'accepted', 'rejected');
+
+
+
 
 CREATE TABLE inventory (
     id SERIAL PRIMARY KEY,
@@ -7,7 +10,7 @@ CREATE TABLE inventory (
     unit VARCHAR(50),
     last_updated TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
-ALTER TABLE inventory ADD CONSTRAINT check_positiive_inventory CHECK (quantity >= 0);
+ALTER TABLE inventory ADD CONSTRAINT check_positive_inventory CHECK (quantity >= 0);
 
 CREATE TABLE menu_items (
     id SERIAL PRIMARY KEY,
@@ -44,6 +47,14 @@ CREATE TABLE menu_item_ingredients (
     menu_item_id INTEGER REFERENCES menu_items(id)
 );
 
+CREATE TABLE order_status_history (
+    id SERIAL PRIMARY KEY,
+    order_id INTEGER REFERENCES orders(id) ON DELETE CASCADE,
+    old_status order_status,
+    new_status order_status,
+    changed_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
 CREATE TABLE price_history (
     id SERIAL PRIMARY KEY,
     menu_item_id INTEGER REFERENCES menu_items(id),
@@ -67,78 +78,175 @@ CREATE INDEX idx_order_items_order_id ON order_items(order_id);
 CREATE INDEX idx_orders_customer ON orders(customer_name);
 CREATE INDEX idx_orders_status ON orders(status);
 CREATE INDEX idx_inventory_name ON inventory(name);
+CREATE INDEX idx_menu_fts ON menu_items USING gin(to_tsvector('english', name || ' ' || description));
 
+
+
+TRUNCATE TABLE inventory RESTART IDENTITY CASCADE;
 
 INSERT INTO inventory (name, quantity, unit, last_updated)
 VALUES 
-    ('Espresso Beans', 5000, 'g', NOW()),
-    ('Milk', 10000, 'ml', NOW()),
-    ('Sugar', 10000, 'g', NOW()),
-    ('Syrup Popcorn', 3000, 'ml', NOW()),
-    ('Syrup Hazelnuts', 3000, 'ml', NOW()),
-    ('Syrup Chocolate', 3000, 'ml', NOW()),
-    ('Water', 10000, 'ml', NOW()),
-
-    ('Tapioca Pearls', 5000, 'g', NOW()),
-    ('Black Tea', 2000, 'g', NOW()),
-    ('Syrup Sugar', 3000, 'ml', NOW()),
-
-    ('Small Cups', 300, 'pcs', NOW()),
-    ('Small Lids', 300, 'pcs', NOW()),
-    ('Medium Cups', 300, 'pcs', NOW()),
-    ('Medium Lids', 300, 'pcs', NOW()),
-    ('Large Cups', 300, 'pcs', NOW()),
-    ('Large Lids', 300, 'pcs', NOW()),
-    ('Tubes', 300, 'pcs', NOW()),
-
-    ('Nuts', 80, 'pcs', NOW()),
-    ('Donuts', 50, 'pcs', NOW()),
-    ('Sandwiches', 30, 'pcs', NOW()),
-    ('Hot-Dogs', 30, 'pcs', NOW());
+    ('Espresso Beans', 15000, 'g', NOW()),     -- 1
+    ('Decaf Beans', 5000, 'g', NOW()),         -- 2
+    ('Whole Milk', 20000, 'ml', NOW()),        -- 3
+    ('Oat Milk', 10000, 'ml', NOW()),          -- 4
+    ('Almond Milk', 5000, 'ml', NOW()),        -- 5
+    ('Heavy Cream', 2000, 'ml', NOW()),        -- 6
+    ('White Sugar', 5000, 'g', NOW()),         -- 7
+    ('Brown Sugar', 3000, 'g', NOW()),         -- 8
+    ('Vanilla Syrup', 4000, 'ml', NOW()),      -- 9
+    ('Caramel Syrup', 4000, 'ml', NOW()),      -- 10
+    ('Hazelnut Syrup', 3000, 'ml', NOW()),     -- 11
+    ('Chocolate Sauce', 5000, 'ml', NOW()),    -- 12
+    ('Paper Cup (S)', 500, 'pcs', NOW()),      -- 13
+    ('Paper Cup (M)', 500, 'pcs', NOW()),      -- 14
+    ('Paper Cup (L)', 500, 'pcs', NOW()),      -- 15
+    ('Plastic Lid', 1500, 'pcs', NOW()),       -- 16
+    ('Green Tea Bags', 200, 'pcs', NOW()),     -- 17
+    ('Black Tea Bags', 200, 'pcs', NOW()),     -- 18
+    ('Matcha Powder', 1000, 'g', NOW()),       -- 19
+    ('Flour', 10000, 'g', NOW()),              -- 20
+    ('Butter', 2000, 'g', NOW()),              -- 21
+    ('Eggs', 100, 'pcs', NOW());               -- 22
 
 
-INSERT INTO menu_items (name, description, price, category, tags, is_available) 
+
+TRUNCATE TABLE menu_items RESTART IDENTITY CASCADE;
+
+INSERT INTO menu_items (name, description, price, category, tags, is_available) VALUES
+('Espresso', 'Rich and bold single shot coffee', 3.00, 'Coffee', ARRAY['hot', 'strong', 'caffeine'], true),
+('Double Espresso', 'Double shot of rich coffee', 4.50, 'Coffee', ARRAY['hot', 'strong', 'caffeine'], true),
+('Cappuccino', 'Espresso with steamed milk foam', 5.00, 'Coffee', ARRAY['hot', 'milk', 'classic'], true),
+('Latte', 'Espresso with steamed milk', 5.50, 'Coffee', ARRAY['hot', 'milk', 'mild'], true),
+('Vanilla Oat Latte', 'Latte with oat milk and vanilla', 6.50, 'Coffee', ARRAY['hot', 'vegan', 'sweet'], true),
+('Caramel Macchiato', 'Espresso, vanilla, milk and caramel drizzle', 6.00, 'Coffee', ARRAY['hot', 'sweet', 'milk'], true),
+('Iced Americano', 'Espresso shots topped with cold water and ice', 4.00, 'Coffee', ARRAY['cold', 'strong', 'sugar-free'], true),
+('Green Tea', 'Organic Japanese Sencha', 3.50, 'Tea', ARRAY['hot', 'healthy', 'light'], true),
+('Matcha Latte', 'Premium matcha green tea with steamed milk', 6.00, 'Tea', ARRAY['hot', 'antioxidant', 'green'], true),
+('Hot Chocolate', 'Rich cocoa with steamed milk', 5.00, 'Beverage', ARRAY['hot', 'sweet', 'kids'], true),
+('Croissant', 'Buttery flaky pastry', 3.50, 'Bakery', ARRAY['food', 'snack', 'french'], true),
+('Chocolate Muffin', 'Double chocolate moist muffin', 4.00, 'Bakery', ARRAY['food', 'sweet', 'chocolate'], true);
+
+INSERT INTO menu_item_ingredients (menu_item_id, inventory_id, quantity_required)
 VALUES
-    ('Espresso', 'Classic Espresso: A concentrated energy boost with a dense golden crema, rich aroma, and a deep balance of chocolatey bitterness.', 990, 'Coffee', ARRAY['hot', 'caffeine'], true),
-    ('Latte', 'Latte: A smooth blend of rich espresso and velvety steamed milk, topped with a light layer of foam. Perfect for a creamy, mild coffee break.', 1450, 'Coffee', ARRAY['hot', 'caffeine', 'milk'], true),
-    ('Capuccino', 'Cappuccino: A bold shot of espresso topped with equal parts steamed milk and a thick, airy layer of foam. Rich, creamy, and classic.', 1350, 'Coffee', ARRAY['hot', 'more caffeine', 'small milk'], true),
-    ('Green Tea', 'Organic green tea from Japan', 800, 'Tea', ARRAY['hot', 'healthy'], true),
-    ('Chocolate Muffin', 'Rich chocolate muffin with chips', 600, 'Bakery', ARRAY['sweet', 'snack'], true),
-    ('Croissant', 'Classic buttery French pastry', 550, 'Bakery', ARRAY['snack', 'breakfast'], true),
-    ('Iced Caramel Latte', 'Espresso with cold milk and caramel', 1600, 'Coffee', ARRAY['cold', 'sweet'], true),
-    ('Black Tea', 'Strong Assam black tea', 700, 'Tea', ARRAY['hot', 'classic'], true);
+    (1, 1, 18), (1, 13, 1), -- Espresso: Beans + Cup S
+    (3, 1, 18), (3, 3, 150), (3, 14, 1), (3, 16, 1), -- Cappuccino
+    (4, 1, 18), (4, 3, 200), (4, 14, 1), (4, 16, 1), -- Latte
+    (5, 1, 18), (5, 4, 200), (5, 9, 20), (5, 14, 1), -- Vanilla Oat Latte
+    (11, 20, 50), (11, 21, 20), -- Croissant: Flour + Butter (условно)
+    (12, 20, 40), (12, 7, 20), (12, 12, 10); -- Muffin
 
-INSERT INTO menu_item_ingredients (inventory_id, quantity_required, menu_item_id)
-VALUES 
-    (1, 18, 1),
-    (7, 40, 1),
-
-    (1, 18, 2),  
-    (7, 40, 2),  
-    (2, 250, 2), 
-    (13, 1, 2),  
-    (14, 1, 2),
-   
-    (1, 36, 3),
-    (7, 40, 3),
-    (2, 200, 3),
-    (13, 1, 3),
-    (14, 1, 3),
-    (9, 3, 4),   -- Зеленый чай (3г) на порцию
-    (19, 1, 5),  -- 1 Маффин
-    (20, 1, 6),  -- 1 Круассан
-
-    (1, 18, 7),  -- Кофе для айс латте
-    (2, 200, 7), -- Молоко для айс латте
-    (6, 20, 7);  -- Сироп шоколад (вместо карамели для примера)
 
 INSERT INTO price_history (menu_item_id, old_price, new_price, changed_at) 
 VALUES
-    (1, 900, 990, NOW() - INTERVAL '2 months'),
-    (2, 1300, 1450, NOW() - INTERVAL '1 month'),
-    (3, 1200, 1350, NOW() - INTERVAL '15 days'),
-    (4, 750, 800, NOW() - INTERVAL '3 months'),
-    (5, 550, 600, NOW() - INTERVAL '10 days');
+    (1, 2.50, 3.00, NOW() - INTERVAL '3 months'),
+    (4, 5.00, 5.50, NOW() - INTERVAL '1 month'),
+    (11, 3.00, 3.50, NOW() - INTERVAL '2 weeks'),
+    (5, 6.00, 6.50, NOW() - INTERVAL '5 days');
+
+
+INSERT INTO inventory_transactions (inventory_id, quantity, reason, created_at) VALUES
+(1, 5000, 'Monthly Restock', NOW() - INTERVAL '1 month'),
+(3, 10000, 'Weekly Delivery', NOW() - INTERVAL '7 days'),
+(13, 500, 'Restock Cups', NOW() - INTERVAL '2 days'),
+(1, -100, 'Spilled beans accident', NOW() - INTERVAL '3 days');
+
+
+TRUNCATE TABLE orders RESTART IDENTITY CASCADE;
+
+-- Январь (Старые заказы) - CLOSED
+INSERT INTO orders (customer_name, status, total_amount, created_at) VALUES
+('John Doe', 'closed', 8.50, NOW() - INTERVAL '2 months'),
+('Jane Smith', 'closed', 3.00, NOW() - INTERVAL '2 months' + INTERVAL '1 hour'),
+('Bob Wilson', 'closed', 12.00, NOW() - INTERVAL '2 months' + INTERVAL '2 days'),
+('Alice Cooper', 'closed', 5.50, NOW() - INTERVAL '2 months' + INTERVAL '3 days'),
+('Mike Ross', 'closed', 9.00, NOW() - INTERVAL '2 months' + INTERVAL '5 days');
+
+-- Февраль/Март (Средние даты) - CLOSED / CANCELED
+INSERT INTO orders (customer_name, status, total_amount, created_at) VALUES
+('Harvey Specter', 'closed', 15.00, NOW() - INTERVAL '1 month'),
+('Donna Paulsen', 'canceled', 0.00, NOW() - INTERVAL '1 month' + INTERVAL '1 day'),
+('Louis Litt', 'closed', 4.50, NOW() - INTERVAL '1 month' + INTERVAL '2 days'),
+('Rachel Zane', 'closed', 7.50, NOW() - INTERVAL '1 month' + INTERVAL '5 days'),
+('Jessica Pearson', 'closed', 22.00, NOW() - INTERVAL '1 month' + INTERVAL '6 days'),
+('Katrina Bennett', 'closed', 3.50, NOW() - INTERVAL '20 days'),
+('Alex Williams', 'closed', 6.00, NOW() - INTERVAL '18 days'),
+('Samantha Wheeler', 'rejected', 0.00, NOW() - INTERVAL '15 days'), -- Rejected order
+('Robert Zane', 'closed', 8.00, NOW() - INTERVAL '14 days'),
+('Daniel Hardman', 'closed', 5.00, NOW() - INTERVAL '10 days');
+
+-- Текущая неделя (Недавние) - OPEN / ACCEPTED / CLOSED
+INSERT INTO orders (customer_name, status, total_amount, created_at) VALUES
+('Walter White', 'closed', 11.00, NOW() - INTERVAL '5 days'),
+('Jesse Pinkman', 'accepted', 9.50, NOW() - INTERVAL '4 days'),
+('Skyler White', 'closed', 4.00, NOW() - INTERVAL '3 days'),
+('Hank Schrader', 'open', 5.50, NOW() - INTERVAL '2 days'),
+('Marie Schrader', 'open', 3.50, NOW() - INTERVAL '1 day'),
+('Saul Goodman', 'accepted', 25.00, NOW() - INTERVAL '5 hours'),
+('Gus Fring', 'open', 12.50, NOW() - INTERVAL '2 hours'),
+('Mike Ehrmantraut', 'open', 3.00, NOW() - INTERVAL '1 hour'),
+('Tuco Salamanca', 'rejected', 0.00, NOW() - INTERVAL '30 minutes'),
+('Lalo Salamanca', 'accepted', 15.50, NOW());
+
+-- Еще 10 рандомных для массы
+INSERT INTO orders (customer_name, status, total_amount, created_at) VALUES
+('Tony Stark', 'closed', 10.00, NOW() - INTERVAL '40 days'),
+('Steve Rogers', 'closed', 5.00, NOW() - INTERVAL '35 days'),
+('Natasha Romanoff', 'closed', 8.50, NOW() - INTERVAL '32 days'),
+('Bruce Banner', 'closed', 4.00, NOW() - INTERVAL '31 days'),
+('Thor Odinson', 'closed', 20.00, NOW() - INTERVAL '30 days'),
+('Clint Barton', 'closed', 3.00, NOW() - INTERVAL '29 days'),
+('Wanda Maximoff', 'closed', 6.50, NOW() - INTERVAL '28 days'),
+('Vision', 'closed', 5.50, NOW() - INTERVAL '27 days'),
+('Sam Wilson', 'closed', 7.00, NOW() - INTERVAL '26 days'),
+('Bucky Barnes', 'closed', 4.50, NOW() - INTERVAL '25 days');
+
+INSERT INTO order_items (order_id, menu_item_id, quantity, price_at_order, customization) VALUES
+-- Old orders
+(1, 3, 1, 5.00, '{"sugar": "none"}'), (1, 11, 1, 3.50, NULL), -- Cappuccino + Croissant
+(2, 1, 1, 3.00, NULL), -- Espresso
+(3, 4, 2, 5.50, NULL), (3, 12, 1, 4.00, NULL), -- 2 Lattes + Muffin
+(4, 4, 1, 5.50, '{"milk": "skim"}'),
+(5, 9, 1, 6.00, NULL), (5, 1, 1, 3.00, NULL),
+
+-- Mid orders
+(6, 5, 2, 6.50, '{"syrup": "extra"}'), -- 2 Vanilla Oat Lattes
+-- (7 canceled - no items usually, or items returned)
+(8, 2, 1, 4.50, NULL),
+(9, 11, 1, 3.50, NULL), (9, 12, 1, 4.00, NULL),
+(10, 6, 2, 6.00, NULL), -- Caramel Macchiato x2
+(11, 8, 1, 3.50, NULL),
+
+-- Recent orders
+(16, 5, 1, 6.50, NULL), (16, 2, 1, 4.50, NULL),
+(17, 3, 1, 5.00, NULL), (17, 11, 1, 3.50, NULL),
+(19, 4, 1, 5.50, NULL),
+(20, 8, 1, 3.50, NULL),
+(21, 6, 3, 6.00, NULL), (21, 12, 1, 4.00, NULL), -- Big order
+(22, 5, 1, 6.50, NULL), (22, 9, 1, 6.00, NULL),
+(23, 1, 1, 3.00, NULL),
+(25, 4, 2, 5.50, NULL), (25, 2, 1, 4.50, NULL);
+
+-- Mass fill remaining items for other orders
+INSERT INTO order_items (order_id, menu_item_id, quantity, price_at_order) VALUES
+(26, 1, 1, 3.00), (27, 2, 1, 4.50), (28, 3, 1, 5.00), (29, 4, 1, 5.50),
+(30, 5, 1, 6.50), (31, 6, 1, 6.00), (32, 7, 1, 4.00), (33, 8, 1, 3.50),
+(34, 9, 1, 6.00), (35, 10, 1, 5.00);
+
+
+
+-- Симуляция того, что закрытые заказы сначала были открыты
+INSERT INTO order_status_history (order_id, old_status, new_status, changed_at)
+SELECT id, 'open', 'closed', created_at + INTERVAL '10 minutes'
+FROM orders WHERE status = 'closed';
+
+INSERT INTO order_status_history (order_id, old_status, new_status, changed_at)
+SELECT id, 'open', 'accepted', created_at + INTERVAL '2 minutes'
+FROM orders WHERE status = 'accepted';
+
+INSERT INTO order_status_history (order_id, old_status, new_status, changed_at)
+SELECT id, 'open', 'canceled', created_at + INTERVAL '5 minutes'
+FROM orders WHERE status = 'canceled';
 
 
  --ПРИМЕРЫ ДЛЯ НАПИСАНИЯ АВТОМОТИЗАЦИИ или триггеров:   
