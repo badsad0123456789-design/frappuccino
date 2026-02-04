@@ -20,7 +20,7 @@ type Order struct {
 	CustomerName string      `json:"customer_name"`
 	Status       string      `json:"status"`
 	TotalAmount  float64     `json:"total_amount"`
-	CreatedAt    time.Time   `json"created_at"`
+	CreatedAt    time.Time   `json:"created_at"`
 	UpdateAt     time.Time   `json:"updated_at"`
 	Items        []OrderItem `json:"items"`
 }
@@ -29,5 +29,5 @@ type OrderItem struct {
 	MenuItemID    int             `json:"menu_item_id"`
 	Quantity      int             `json:"quantity"`
 	PriceAtOrder  float64         `json:"price_at_order"`
-	Customization json.RawMessage `json:"customization`
+	Customization json.RawMessage `json:"customization"`
 }
