@@ -61,33 +61,13 @@ func (r *JSONMenuRepository) save(items []*models.MenuItem) error {
 	return os.WriteFile(r.filePath, data, 0644)
 }
 
-func (r *JSONMenuRepository) Create(item *models.MenuItem) error {
-	items, err := r.load()
-	if err != nil {
-		return err
-	}
-	items = append(items, item)
-	return r.save(items)
-}
+func (r *JSONMenuRepository) CreateMenuItem() // INSERT
 
-func (r *JSONMenuRepository) GetAll() ([]*models.MenuItem, error) {
-	return r.load()
-}
+func (r *JSONMenuRepository) GetAllMenuItems() // SELECT
 
-func (r *JSONMenuRepository) GetByID(id string) (*models.MenuItem, error) {
-	items, err := r.load()
-	if err != nil {
-		return nil, err
-	}
-	for _, item := range items {
-		if item.ID == id {
-			return item, nil
-		}
-	}
-	return nil, nil
-}
+func (r *JSONMenuRepository) GetAllMenuItems9() // select where zhazu kerek
 
-func (r *JSONMenuRepository) Update(item *models.MenuItem) error {
+func (r *JSONMenuRepository) Update(item *models.MenuItem) error { // kerek biraq vrode ozgered
 	items, err := r.load()
 	if err != nil {
 		return err
@@ -101,7 +81,7 @@ func (r *JSONMenuRepository) Update(item *models.MenuItem) error {
 	return fmt.Errorf("menu item not found")
 }
 
-func (r *JSONMenuRepository) Delete(id string) error {
+func (r *JSONMenuRepository) Delete(id string) error { // tozhe vrode kerek
 	items, err := r.load()
 	if err != nil {
 		return err

@@ -1,66 +1,42 @@
 package service
 
 import (
+	"database/sql"
 	"fmt"
-	"hot-coffee/internal/repository"
-	"hot-coffee/models"
 	"strings"
+	"your-project/internal/models"
+	"your-project/storage/repository"
 )
 
 type MenuService interface {
 	CreateMenuItem(item *models.MenuItem) error
 	GetAllMenuItems() ([]*models.MenuItem, error)
-	GetMenuItemByID(id string) (*models.MenuItem, error)
-	UpdateMenuItem(item *models.MenuItem) error
-	DeleteMenuItem(id string) error
+	GetMenuItemByID(id int) (*models.MenuItem, error)
+	UpdateMenuItem(id int, item *models.MenuItem) error
+	DeleteMenuItem(id int) error
 }
 
 type MenuServiceImpl struct {
-	menuRepo      repository.MenuRepository
-	inventoryRepo repository.InventoryRepository
+	db       *sql.DB
+	menuRepo repository.MenuRepository
 }
 
-func NewMenuService(menuRepo repository.MenuRepository, inventoryRepo repository.InventoryRepository) *MenuServiceImpl {
+func NewMenuService(db *sql.DB, menuRepo repository.MenuRepository) *MenuServiceImpl {
 	return &MenuServiceImpl{
-		menuRepo:      menuRepo,
-		inventoryRepo: inventoryRepo,
+		db:       db,
+		menuRepo: menuRepo,
 	}
 }
 
 func (s *MenuServiceImpl) CreateMenuItem(item *models.MenuItem) error {
-	// --- VALIDATION START ---
-	item.ID = strings.TrimSpace(item.ID)
+	// Валидация
 	item.Name = strings.TrimSpace(item.Name)
-	item.Description = strings.TrimSpace(item.Description)
-
-	if item.ID == "" {
-		return fmt.Errorf("product_id cannot be empty")
-	}
 	if item.Name == "" {
 		return fmt.Errorf("name cannot be empty")
 	}
 	if item.Price <= 0 {
-		return fmt.Errorf("price must be greater than 0")
+		return fmt.Errorf("price must be > 0")
 	}
-	if len(item.Ingredients) == 0 {
-		return fmt.Errorf("menu item must contain at least one ingredient")
-	}
-
-	for _, ing := range item.Ingredients {
-		if strings.TrimSpace(ing.IngredientID) == "" {
-			return fmt.Errorf("ingredient_id cannot be empty")
-		}
-		if ing.Quantity <= 0 {
-			return fmt.Errorf("ingredient quantity must be > 0")
-		}
-
-		// ensure ingredient exists in inventory
-		_, err := s.inventoryRepo.GetByID(ing.IngredientID)
-		if err != nil {
-			return fmt.Errorf("ingredient '%s' does not exist in inventory", ing.IngredientID)
-		}
-	}
-	// --- VALIDATION END ---
 
 	return s.menuRepo.Create(item)
 }
@@ -69,49 +45,33 @@ func (s *MenuServiceImpl) GetAllMenuItems() ([]*models.MenuItem, error) {
 	return s.menuRepo.GetAll()
 }
 
-func (s *MenuServiceImpl) GetMenuItemByID(id string) (*models.MenuItem, error) {
+func (s *MenuServiceImpl) GetMenuItemByID(id int) (*models.MenuItem, error) {
+	if id <= 0 {
+		return nil, fmt.Errorf("invalid menu item id")
+	}
 	return s.menuRepo.GetByID(id)
 }
 
-func (s *MenuServiceImpl) UpdateMenuItem(item *models.MenuItem) error {
-	// --- SAME VALIDATION AS CREATE ---
-
-	item.ID = strings.TrimSpace(item.ID)
-	item.Name = strings.TrimSpace(item.Name)
-	item.Description = strings.TrimSpace(item.Description)
-
-	if item.ID == "" {
-		return fmt.Errorf("product_id cannot be empty")
+func (s *MenuServiceImpl) UpdateMenuItem(id int, item *models.MenuItem) error {
+	if id <= 0 {
+		return fmt.Errorf("invalid menu item id")
 	}
+
+	item.Name = strings.TrimSpace(item.Name)
 	if item.Name == "" {
 		return fmt.Errorf("name cannot be empty")
 	}
 	if item.Price <= 0 {
-		return fmt.Errorf("price must be greater than 0")
-	}
-	if len(item.Ingredients) == 0 {
-		return fmt.Errorf("menu item must contain at least one ingredient")
+		return fmt.Errorf("price must be > 0")
 	}
 
-	for _, ing := range item.Ingredients {
-		if strings.TrimSpace(ing.IngredientID) == "" {
-			return fmt.Errorf("ingredient_id cannot be empty")
-		}
-		if ing.Quantity <= 0 {
-			return fmt.Errorf("ingredient quantity must be > 0")
-		}
-
-		_, err := s.inventoryRepo.GetByID(ing.IngredientID)
-		if err != nil {
-			return fmt.Errorf("ingredient '%s' does not exist in inventory", ing.IngredientID)
-		}
-	}
-
-	// --- END VALIDATION ---
-
+	item.ID = id
 	return s.menuRepo.Update(item)
 }
 
-func (s *MenuServiceImpl) DeleteMenuItem(id string) error {
+func (s *MenuServiceImpl) DeleteMenuItem(id int) error {
+	if id <= 0 {
+		return fmt.Errorf("invalid menu item id")
+	}
 	return s.menuRepo.Delete(id)
 }

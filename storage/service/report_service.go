@@ -1,77 +1,102 @@
 package service
 
 import (
-	"hot-coffee/internal/repository"
+	"database/sql"
+	"fmt"
+	"your-project/internal/models"
+	"your-project/storage/repository"
 )
 
 type ReportService interface {
-	GetTotalSales() (float64, error)
-	GetPopularItems() ([]map[string]interface{}, error)
+	GetNumberOfOrderedItems(startDate, endDate string) (map[string]int, error)
+	FullTextSearch(query, filter string, minPrice, maxPrice float64) (*models.SearchResponse, error)
+	GetOrderedItemsByPeriod(period, month string, year int) (*models.PeriodResponse, error)
+	BatchProcessOrders(orders []*models.Order) (*models.BatchResponse, error)
 }
 
 type ReportServiceImpl struct {
-	orderRepo repository.OrderRepository
-	menuRepo  repository.MenuRepository
+	db           *sql.DB
+	reportRepo   repository.ReportRepository
+	orderService OrderService // Для переиспользования логики
 }
 
-func NewReportService(orderRepo repository.OrderRepository, menuRepo repository.MenuRepository) *ReportServiceImpl {
+func NewReportService(db *sql.DB, reportRepo repository.ReportRepository, orderService OrderService) *ReportServiceImpl {
 	return &ReportServiceImpl{
-		orderRepo: orderRepo,
-		menuRepo:  menuRepo,
+		db:           db,
+		reportRepo:   reportRepo,
+		orderService: orderService,
 	}
 }
 
-func (s *ReportServiceImpl) GetTotalSales() (float64, error) {
-	orders, err := s.orderRepo.GetAll()
-	if err != nil {
-		return 0, err
-	}
-
-	var total float64
-	for _, order := range orders {
-		if order.Status == "closed" {
-			for _, item := range order.Items {
-				menuItem, err := s.menuRepo.GetByID(item.ProductID)
-				if err != nil {
-					continue
-				}
-				if menuItem != nil {
-					total += menuItem.Price * float64(item.Quantity)
-				}
-			}
-		}
-	}
-
-	return total, nil
+func (s *ReportServiceImpl) GetNumberOfOrderedItems(startDate, endDate string) (map[string]int, error) {
+	// Валидация дат (опционально)
+	return s.reportRepo.GetNumberOfOrderedItems(startDate, endDate)
 }
 
-func (s *ReportServiceImpl) GetPopularItems() ([]map[string]interface{}, error) {
-	orders, err := s.orderRepo.GetAll()
+func (s *ReportServiceImpl) FullTextSearch(query, filter string, minPrice, maxPrice float64) (*models.SearchResponse, error) {
+	if query == "" {
+		return nil, fmt.Errorf("search query cannot be empty")
+	}
+
+	return s.reportRepo.FullTextSearch(query, filter, minPrice, maxPrice)
+}
+
+func (s *ReportServiceImpl) GetOrderedItemsByPeriod(period, month string, year int) (*models.PeriodResponse, error) {
+	if period != "day" && period != "month" {
+		return nil, fmt.Errorf("period must be 'day' or 'month'")
+	}
+
+	return s.reportRepo.GetOrderedItemsByPeriod(period, month, year)
+}
+
+func (s *ReportServiceImpl) BatchProcessOrders(orders []*models.Order) (*models.BatchResponse, error) {
+	if len(orders) == 0 {
+		return nil, fmt.Errorf("no orders to process")
+	}
+
+	// Начать транзакцию
+	tx, err := s.db.Begin()
 	if err != nil {
 		return nil, err
 	}
+	defer tx.Rollback()
 
-	itemCounts := make(map[string]int)
+	response := &models.BatchResponse{
+		ProcessedOrders: make([]*models.ProcessedOrder, 0),
+		Summary:         &models.BatchSummary{},
+	}
+
 	for _, order := range orders {
-		if order.Status == "closed" {
-			for _, item := range order.Items {
-				itemCounts[item.ProductID] += item.Quantity
-			}
+		// Валидация через service
+		err := s.orderService.CreateOrder(order)
+
+		if err != nil {
+			// Заказ отклонен
+			response.ProcessedOrders = append(response.ProcessedOrders, &models.ProcessedOrder{
+				CustomerName: order.CustomerName,
+				Status:       "rejected",
+				Reason:       err.Error(),
+			})
+			response.Summary.Rejected++
+		} else {
+			// Заказ принят
+			response.ProcessedOrders = append(response.ProcessedOrders, &models.ProcessedOrder{
+				OrderID:      order.ID,
+				CustomerName: order.CustomerName,
+				Status:       "accepted",
+				Total:        order.TotalAmount,
+			})
+			response.Summary.Accepted++
+			response.Summary.TotalRevenue += order.TotalAmount
 		}
 	}
 
-	var popular []map[string]interface{}
-	for productID, count := range itemCounts {
-		menuItem, err := s.menuRepo.GetByID(productID)
-		if err != nil || menuItem == nil {
-			continue
-		}
-		popular = append(popular, map[string]interface{}{
-			"product_id": productID,
-			"name":       menuItem.Name,
-			"count":      count,
-		})
+	response.Summary.TotalOrders = len(orders)
+
+	// Commit транзакции
+	if err := tx.Commit(); err != nil {
+		return nil, err
 	}
 
-	return popular, nil
+	return response, nil
 }

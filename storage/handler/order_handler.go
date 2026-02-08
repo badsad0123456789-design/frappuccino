@@ -134,4 +134,3 @@ func (h *OrderHandler) CloseOrder(w http.ResponseWriter, r *http.Request) {
 	slog.Info("Order closed", "orderID", id)
 	utils.RespondJSON(w, http.StatusOK, map[string]string{"message": "Order closed successfully"})
 }
-

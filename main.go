@@ -1,33 +1,24 @@
 package main
 
-import "fmt"
+import (
+	"log"
+	"net/http"
+
+	_ "github.com/lib/pq"
+)
 
 func main() {
-	num := 3
-	square(num)
-	fmt.Println(num)
+	db := config.InitDB()
+	defer db.close()
 
-	squarePointer(&num)
-	fmt.Println(num)
+	http.HandleFunc("/orders", OrdersHandler)
+	http.HandleFunc("/orders/", GetOrderByIDHandler)
+	http.HandleFunc("/menu", menuHandler)
+	http.HandleFunc("/inventory", inventoryHandler)
 
-	var wallet1 *int
-	fmt.Println(hasWallet(wallet1))
+	http.HandleFunc("/reports/serach", serachHandler)
+	http.HandleFunc("/inventory/getLeftOvers", getLeftOvershandler)
 
-	wallet2 := 0
-	fmt.Println(hasWallet(&wallet2))
-
-	wallet3 := 100
-	fmt.Println(hasWallet(&wallet3))
-}
-
-func square(num int) {
-	num *= num
-}
-
-func squarePointer(num *int) {
-	*num *= *num
-}
-
-func hasWallet(money *int) bool {
-	return money != nil
+	log.Println("Server starting on :8080")
+	log.Fatal(http.ListenAndServe(":8080", nil))
 }

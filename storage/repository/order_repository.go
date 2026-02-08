@@ -114,3 +114,35 @@ func (r *JSONOrderRepository) Delete(id string) error {
 	}
 	return fmt.Errorf("order not found")
 }
+
+// ШАГ 4: repository/orders.go - SQL запросы
+// Функции которые нужны:
+// CreateOrder
+
+// INSERT INTO orders
+// INSERT INTO order_items
+// Использовать транзакции (db.Begin(), tx.Commit(), tx.Rollback())
+// Вернуть ID созданного заказа
+
+// GetAllOrders
+
+// SELECT * FROM orders
+// JOIN с order_items если нужны детали
+
+// GetOrderByID
+
+// SELECT * FROM orders WHERE id = $1
+// JOIN с order_items
+
+// UpdateOrder
+
+// UPDATE orders SET ... WHERE id = $1
+
+// DeleteOrder
+
+// DELETE FROM orders WHERE id = $1
+
+// CloseOrder
+
+// UPDATE orders SET status = 'closed' WHERE id = $1
+// Триггер сам обновит инвентарь!

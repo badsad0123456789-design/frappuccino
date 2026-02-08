@@ -3,7 +3,6 @@ package repository
 import (
 	"encoding/json"
 	"fmt"
-	"hot-coffee/models"
 	"os"
 	"path/filepath"
 	"sync"
@@ -63,7 +62,7 @@ func (r *JSONInventoryRepository) save(items []*models.InventoryItem) error {
 	return os.WriteFile(r.filePath, data, 0644)
 }
 
-func (r *JSONInventoryRepository) Create(item *models.InventoryItem) error {
+func (r *JSONInventoryRepository) CreateInventoryItem(item *models.InventoryItem) error { // vrode kak osylai
 	items, err := r.load()
 	if err != nil {
 		return err
@@ -77,11 +76,11 @@ func (r *JSONInventoryRepository) Create(item *models.InventoryItem) error {
 	return r.save(items)
 }
 
-func (r *JSONInventoryRepository) GetAll() ([]*models.InventoryItem, error) {
+func (r *JSONInventoryRepository) GetAllInventory() ([]*models.InventoryItem, error) {
 	return r.load()
 }
 
-func (r *JSONInventoryRepository) GetByID(id string) (*models.InventoryItem, error) {
+func (r *JSONInventoryRepository) GetInventoryByID(id string) (*models.InventoryItem, error) {
 	items, err := r.load()
 	if err != nil {
 		return nil, err
@@ -94,7 +93,7 @@ func (r *JSONInventoryRepository) GetByID(id string) (*models.InventoryItem, err
 	return nil, nil
 }
 
-func (r *JSONInventoryRepository) Update(itemForUpdate *models.InventoryItem) error {
+func (r *JSONInventoryRepository) UpdateInventory(itemForUpdate *models.InventoryItem) error {
 	items, err := r.load()
 	if err != nil {
 		return err
@@ -108,7 +107,7 @@ func (r *JSONInventoryRepository) Update(itemForUpdate *models.InventoryItem) er
 	return fmt.Errorf("inventory item not found")
 }
 
-func (r *JSONInventoryRepository) Delete(id string) error {
+func (r *JSONInventoryRepository) DeleteInventory(id string) error {
 	items, err := r.load()
 	if err != nil {
 		return err
