@@ -26,8 +26,18 @@ type Order struct {
 }
 
 type OrderItem struct {
+	ID            int             `json:"id"`
+	OrderID       int             `json:"order_id"`
 	MenuItemID    int             `json:"menu_item_id"`
 	Quantity      int             `json:"quantity"`
 	PriceAtOrder  float64         `json:"price_at_order"`
 	Customization json.RawMessage `json:"customization"`
+}
+
+type Inventory struct {
+	ID       int    `json:"id"`
+	Name     string `json:"name"`
+	Quantity int    `json:"quantity"`
+	Unit
+	LastUpdated
 }
