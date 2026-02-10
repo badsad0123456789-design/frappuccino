@@ -1,9 +1,9 @@
 package repository
 
 import (
+	"cofe/internal/models"
 	"encoding/json"
 	"fmt"
-	"hot-coffee/models"
 	"os"
 	"path/filepath"
 	"sync"

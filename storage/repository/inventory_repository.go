@@ -1,152 +1,231 @@
 package repository
 
 import (
-	"encoding/json"
+	"cofe/internal/models"
+	"database/sql"
 	"fmt"
-	"os"
-	"path/filepath"
-	"sync"
 )
 
 type InventoryRepository interface {
-	Create(item *models.InventoryItem) error
-	GetAll() ([]*models.InventoryItem, error)
-	GetByID(id string) (*models.InventoryItem, error)
-	Update(item *models.InventoryItem) error
-	Delete(id string) error
-	DeductIngredients(ingredients map[string]float64) error
-	GetByName(name string) (*models.InventoryItem, error)
+	Create(item *models.Inventory) error
+	GetAll() ([]*models.Inventory, error)
+	GetByID(id int) (*models.Inventory, error)
+	Update(item *models.Inventory) error
+	Delete(id int) error
+	GetLeftovers(sortBy string, page, pageSize int) (*models.LeftoversResponse, error)
 }
 
-type JSONInventoryRepository struct {
-	filePath string
-	mu       sync.RWMutex
+type PostgresInventoryRepository struct {
+	db *sql.DB
 }
 
-func NewJSONInventoryRepository(dataDir string) *JSONInventoryRepository {
-	return &JSONInventoryRepository{
-		filePath: filepath.Join(dataDir, "inventory.json"),
-	}
+func NewPostgresInventoryRepository(db *sql.DB) *PostgresInventoryRepository {
+	return &PostgresInventoryRepository{db: db}
 }
 
-func (r *JSONInventoryRepository) load() ([]*models.InventoryItem, error) {
-	r.mu.RLock()
-	defer r.mu.RUnlock()
+// Create - создать новый инвентарь
+func (r *PostgresInventoryRepository) Create(item *models.Inventory) error {
+	query := `
+		INSERT INTO inventory (name, quantity, unit, last_updated)
+		VALUES ($1, $2, $3, NOW())
+		RETURNING id
+	`
 
-	data, err := os.ReadFile(r.filePath)
-	if os.IsNotExist(err) {
-		return []*models.InventoryItem{}, nil
-	}
+	err := r.db.QueryRow(
+		query,
+		item.Name,
+		item.Quantity,
+		item.Unit,
+	).Scan(&item.ID)
 	if err != nil {
-		return nil, err
+		return fmt.Errorf("failed to create inventory item: %v", err)
 	}
 
-	var items []*models.InventoryItem
-	if len(data) == 0 {
-		return []*models.InventoryItem{}, nil
+	return nil
+}
+
+// GetAll - получить весь инвентарь
+func (r *PostgresInventoryRepository) GetAll() ([]*models.Inventory, error) {
+	query := `
+		SELECT id, name, quantity, unit, last_updated
+		FROM inventory
+		ORDER BY id
+	`
+
+	rows, err := r.db.Query(query)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get inventory: %v", err)
 	}
-	if err := json.Unmarshal(data, &items); err != nil {
-		return nil, err
+	defer rows.Close()
+
+	var items []*models.Inventory
+	for rows.Next() {
+		var item models.Inventory
+		err := rows.Scan(
+			&item.ID,
+			&item.Name,
+			&item.Quantity,
+			&item.Unit,
+			&item.LastUpdated,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("failed to scan inventory: %v", err)
+		}
+		items = append(items, &item)
 	}
+
+	if err = rows.Err(); err != nil {
+		return nil, fmt.Errorf("error iterating inventory: %v", err)
+	}
+
 	return items, nil
 }
 
-func (r *JSONInventoryRepository) save(items []*models.InventoryItem) error {
-	r.mu.Lock()
-	defer r.mu.Unlock()
+// GetByID - получить инвентарь по ID
+func (r *PostgresInventoryRepository) GetByID(id int) (*models.Inventory, error) {
+	query := `
+		SELECT id, name, quantity, unit, last_updated
+		FROM inventory
+		WHERE id = $1
+	`
 
-	data, err := json.MarshalIndent(items, "", "  ")
-	if err != nil {
-		return err
+	var item models.Inventory
+	err := r.db.QueryRow(query, id).Scan(
+		&item.ID,
+		&item.Name,
+		&item.Quantity,
+		&item.Unit,
+		&item.LastUpdated,
+	)
+
+	if err == sql.ErrNoRows {
+		return nil, nil
 	}
-	return os.WriteFile(r.filePath, data, 0644)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get inventory by id: %v", err)
+	}
+
+	return &item, nil
 }
 
-func (r *JSONInventoryRepository) CreateInventoryItem(item *models.InventoryItem) error { // vrode kak osylai
-	items, err := r.load()
+// Update - обновить инвентарь
+func (r *PostgresInventoryRepository) Update(item *models.Inventory) error {
+	query := `
+		UPDATE inventory
+		SET name = $1,
+		    quantity = $2,
+		    unit = $3,
+		    last_updated = NOW()
+		WHERE id = $4
+	`
+
+	result, err := r.db.Exec(
+		query,
+		item.Name,
+		item.Quantity,
+		item.Unit,
+		item.ID,
+	)
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to update inventory: %v", err)
 	}
-	for _, it := range items {
-		if it.IngredientID == item.IngredientID {
-			return fmt.Errorf("item already exists")
+
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("failed to get rows affected: %v", err)
+	}
+
+	if rowsAffected == 0 {
+		return fmt.Errorf("inventory item not found")
+	}
+
+	return nil
+}
+
+// Delete - удалить инвентарь
+func (r *PostgresInventoryRepository) Delete(id int) error {
+	query := `DELETE FROM inventory WHERE id = $1`
+
+	result, err := r.db.Exec(query, id)
+	if err != nil {
+		return fmt.Errorf("failed to delete inventory: %v", err)
+	}
+
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("failed to get rows affected: %v", err)
+	}
+
+	if rowsAffected == 0 {
+		return fmt.Errorf("inventory item not found")
+	}
+
+	return nil
+}
+
+// GetLeftovers - получить остатки с пагинацией и сортировкой
+func (r *PostgresInventoryRepository) GetLeftovers(sortBy string, page, pageSize int) (*models.LeftoversResponse, error) {
+	// Подсчитать общее количество
+	var totalCount int
+	countQuery := `SELECT COUNT(*) FROM inventory`
+	err := r.db.QueryRow(countQuery).Scan(&totalCount)
+	if err != nil {
+		return nil, fmt.Errorf("failed to count inventory: %v", err)
+	}
+
+	// Вычислить пагинацию
+	totalPages := (totalCount + pageSize - 1) / pageSize
+	offset := (page - 1) * pageSize
+	hasNextPage := page < totalPages
+
+	// Построить ORDER BY
+	orderBy := "quantity DESC" // default
+	if sortBy == "price" {
+		orderBy = "price_per_unit DESC"
+	} else if sortBy == "quantity" {
+		orderBy = "quantity DESC"
+	}
+
+	// Получить данные
+	query := fmt.Sprintf(`
+		SELECT id, name, quantity, unit
+		FROM inventory
+		ORDER BY %s
+		LIMIT $1 OFFSET $2
+	`, orderBy)
+
+	rows, err := r.db.Query(query, pageSize, offset)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get leftovers: %v", err)
+	}
+	defer rows.Close()
+
+	var items []models.InventoryItem
+	for rows.Next() {
+		var item models.InventoryItem
+		err := rows.Scan(
+			&item.ID,
+			&item.Name,
+			&item.Quantity,
+			&item.Unit,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("failed to scan leftover: %v", err)
 		}
-	}
-	items = append(items, item)
-	return r.save(items)
-}
-
-func (r *JSONInventoryRepository) GetAllInventory() ([]*models.InventoryItem, error) {
-	return r.load()
-}
-
-func (r *JSONInventoryRepository) GetInventoryByID(id string) (*models.InventoryItem, error) {
-	items, err := r.load()
-	if err != nil {
-		return nil, err
-	}
-	for _, item := range items {
-		if item.IngredientID == id {
-			return item, nil
-		}
-	}
-	return nil, nil
-}
-
-func (r *JSONInventoryRepository) UpdateInventory(itemForUpdate *models.InventoryItem) error {
-	items, err := r.load()
-	if err != nil {
-		return err
-	}
-	for i, inv := range items {
-		if inv.IngredientID == itemForUpdate.IngredientID {
-			items[i] = itemForUpdate
-			return r.save(items)
-		}
-	}
-	return fmt.Errorf("inventory item not found")
-}
-
-func (r *JSONInventoryRepository) DeleteInventory(id string) error {
-	items, err := r.load()
-	if err != nil {
-		return err
-	}
-	for i, item := range items {
-		if item.IngredientID == id {
-			items = append(items[:i], items[i+1:]...)
-			return r.save(items)
-		}
-	}
-	return fmt.Errorf("inventory item not found")
-}
-
-func (r *JSONInventoryRepository) DeductIngredients(ingredients map[string]float64) error {
-	items, err := r.load()
-	if err != nil {
-		return err
+		items = append(items, item)
 	}
 
-	for _, item := range items {
-		if qty, ok := ingredients[item.IngredientID]; ok {
-			item.Quantity -= qty
-		}
+	if err = rows.Err(); err != nil {
+		return nil, fmt.Errorf("error iterating leftovers: %v", err)
 	}
 
-	return r.save(items)
-}
-
-func (r *JSONInventoryRepository) GetByName(name string) (*models.InventoryItem, error) {
-	items, err := r.load()
-	if err != nil {
-		return nil, err
+	response := &models.LeftoversResponse{
+		CurrentPage: page,
+		HasNextPage: hasNextPage,
+		PageSize:    pageSize,
+		TotalPages:  totalPages,
+		Data:        items,
 	}
 
-	for _, item := range items {
-		if item.Name == name {
-			return item, nil
-		}
-	}
-
-	return nil, nil
+	return response, nil
 }

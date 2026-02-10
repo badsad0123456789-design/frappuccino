@@ -1,11 +1,11 @@
 package service
 
 import (
+	"cofe/internal/models"
+	"cofe/storage/repository"
 	"database/sql"
 	"fmt"
 	"strings"
-	"your-project/internal/models"
-	"your-project/storage/repository"
 )
 
 type InventoryService interface {

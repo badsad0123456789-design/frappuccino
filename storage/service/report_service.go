@@ -1,10 +1,10 @@
 package service
 
 import (
+	"cofe/internal/models"
+	"cofe/storage/repository"
 	"database/sql"
 	"fmt"
-	"your-project/internal/models"
-	"your-project/storage/repository"
 )
 
 type ReportService interface {

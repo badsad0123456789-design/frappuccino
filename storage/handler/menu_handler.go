@@ -1,9 +1,9 @@
 package handler
 
 import (
+	"cofe/internal/models"
+	"cofe/storage/service"
 	"encoding/json"
-	"hot-coffee/internal/service"
-	"hot-coffee/models"
 	"hot-coffee/utils"
 	"log/slog"
 	"net/http"

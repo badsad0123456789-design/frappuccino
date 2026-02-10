@@ -1,11 +1,11 @@
 package service
 
 import (
+	"cofe/internal/models"    // ← ИСПРАВЬТЕ путь!
+	"cofe/storage/repository" // ← ИСПРАВЬТЕ путь!
 	"database/sql"
 	"fmt"
 	"strings"
-	"your-project/internal/models"    // ← ИСПРАВЬТЕ путь!
-	"your-project/storage/repository" // ← ИСПРАВЬТЕ путь!
 )
 
 type OrderService interface {
