@@ -1,156 +1,342 @@
-// sqlSELECT 
-//     mi.name,
-//     COALESCE(SUM(oi.quantity), 0) as total
-// FROM menu_items mi
-// LEFT JOIN order_items oi ON mi.id = oi.menu_item_id
-// LEFT JOIN orders o ON oi.order_id = o.id
-// WHERE o.created_at BETWEEN $1 AND $2  -- если даты переданы
-// GROUP BY mi.name
-// FullTextSearch
+package repository
 
-Package pgx is a PostgreSQL database driver.
-
-pgx provides a native PostgreSQL driver and can act as a database/sql driver. The native PostgreSQL interface is similar to the database/sql interface while providing better speed and access to PostgreSQL specific features. Use github.com/jackc/pgx/v5/stdlib to use pgx as a database/sql compatible driver. See that package's documentation for details.
-Establishing a Connection ¶
-
-The primary way of establishing a connection is with pgx.Connect:
-
-conn, err := pgx.Connect(context.Background(), os.Getenv("DATABASE_URL"))
-
-The database connection string can be in URL or key/value format. Both PostgreSQL settings and pgx settings can be specified here. In addition, a config struct can be created by ParseConfig and modified before establishing the connection with ConnectConfig to configure settings such as tracing that cannot be configured with a connection string.
-Connection Pool ¶
-
-*pgx.Conn represents a single connection to the database and is not concurrency safe. Use package github.com/jackc/pgx/v5/pgxpool for a concurrency safe connection pool.
-Query Interface ¶
-
-pgx implements Query in the familiar database/sql style. However, pgx provides generic functions such as CollectRows and ForEachRow that are a simpler and safer way of processing rows than manually calling defer rows.Close(), rows.Next(), rows.Scan, and rows.Err().
-
-CollectRows can be used collect all returned rows into a slice.
-
-rows, _ := conn.Query(context.Background(), "select generate_series(1,$1)", 5)
-numbers, err := pgx.CollectRows(rows, pgx.RowTo[int32])
-if err != nil {
-  return err
-}
-// numbers => [1 2 3 4 5]
-
-ForEachRow can be used to execute a callback function for every row. This is often easier than iterating over rows directly.
-
-var sum, n int32
-rows, _ := conn.Query(context.Background(), "select generate_series(1,$1)", 10)
-_, err := pgx.ForEachRow(rows, []any{&n}, func() error {
-  sum += n
-  return nil
-})
-if err != nil {
-  return err
-}
-
-pgx also implements QueryRow in the same style as database/sql.
-
-var name string
-var weight int64
-err := conn.QueryRow(context.Background(), "select name, weight from widgets where id=$1", 42).Scan(&name, &weight)
-if err != nil {
-    return err
-}
-
-Use Exec to execute a query that does not return a result set.
-
-commandTag, err := conn.Exec(context.Background(), "delete from widgets where id=$1", 42)
-if err != nil {
-    return err
-}
-if commandTag.RowsAffected() != 1 {
-    return errors.New("No row found to delete")
-}
-
-PostgreSQL Data Types ¶
-
-pgx uses the pgtype package to converting Go values to and from PostgreSQL values. It supports many PostgreSQL types directly and is customizable and extendable. User defined data types such as enums, domains, and composite types may require type registration. See that package's documentation for details.
-Transactions ¶
-
-Transactions are started by calling Begin.
-
-tx, err := conn.Begin(context.Background())
-if err != nil {
-    return err
-}
-// Rollback is safe to call even if the tx is already closed, so if
-// the tx commits successfully, this is a no-op
-defer tx.Rollback(context.Background())
-
-_, err = tx.Exec(context.Background(), "insert into foo(id) values (1)")
-if err != nil {
-    return err
-}
-
-err = tx.Commit(context.Background())
-if err != nil {
-    return err
-}
-
-The Tx returned from Begin also implements the Begin method. This can be used to implement pseudo nested transactions. These are internally implemented with savepoints.
-
-Use BeginTx to control the transaction mode. BeginTx also can be used to ensure a new transaction is created instead of a pseudo nested transaction.
-
-BeginFunc and BeginTxFunc are functions that begin a transaction, execute a function, and commit or rollback the transaction depending on the return value of the function. These can be simpler and less error prone to use.
-
-err = pgx.BeginFunc(context.Background(), conn, func(tx pgx.Tx) error {
-    _, err := tx.Exec(context.Background(), "insert into foo(id) values (1)")
-    return err
-})
-if err != nil {
-    return err
-}
-
-Prepared Statements ¶
-
-Prepared statements can be manually created with the Prepare method. However, this is rarely necessary because pgx includes an automatic statement cache by default. Queries run through the normal Query, QueryRow, and Exec functions are automatically prepared on first execution and the prepared statement is reused on subsequent executions. See ParseConfig for information on how to customize or disable the statement cache.
-Copy Protocol ¶
-
-Use CopyFrom to efficiently insert multiple rows at a time using the PostgreSQL copy protocol. CopyFrom accepts a CopyFromSource interface. If the data is already in a [][]any use CopyFromRows to wrap it in a CopyFromSource interface. Or implement CopyFromSource to avoid buffering the entire data set in memory.
-
-rows := [][]any{
-    {"John", "Smith", int32(36)},
-    {"Jane", "Doe", int32(29)},
-}
-
-copyCount, err := conn.CopyFrom(
-    context.Background(),
-    pgx.Identifier{"people"},
-    []string{"first_name", "last_name", "age"},
-    pgx.CopyFromRows(rows),
+import (
+	"cofe/internal/models"
+	"database/sql"
+	"fmt"
+	"strings"
 )
 
-When you already have a typed array using CopyFromSlice can be more convenient.
-
-rows := []User{
-    {"John", "Smith", 36},
-    {"Jane", "Doe", 29},
+type ReportRepository interface {
+	GetNumberOfOrderedItems(startDate, endDate string) (map[string]int, error)
+	FullTextSearch(query, filter string, minPrice, maxPrice float64) (*models.SearchResponse, error)
+	GetOrderedItemsByPeriod(period, month string, year int) (*models.PeriodResponse, error)
+	GetRecentInventoryUpdates(limit int) ([]models.InventoryUpdate, error)
+	GetTotalSales() (float64, error)
+	GetPopularItems() ([]*models.MenuItem, error)
 }
 
-copyCount, err := conn.CopyFrom(
-    context.Background(),
-    pgx.Identifier{"people"},
-    []string{"first_name", "last_name", "age"},
-    pgx.CopyFromSlice(len(rows), func(i int) ([]any, error) {
-        return []any{rows[i].FirstName, rows[i].LastName, rows[i].Age}, nil
-    }),
-)
-
-CopyFrom can be faster than an insert with as few as 5 rows.
-Listen and Notify ¶
-
-pgx can listen to the PostgreSQL notification system with the `Conn.WaitForNotification` method. It blocks until a notification is received or the context is canceled.
-
-_, err := conn.Exec(context.Background(), "listen channelname")
-if err != nil {
-    return err
+type PostgresReportRepository struct {
+	db *sql.DB
 }
 
-notification, err := conn.WaitForNotification(context.Background())
-if err != nil {
-    return err
+func NewPostgresReportRepository(db *sql.DB) *PostgresReportRepository {
+	return &PostgresReportRepository{db: db}
 }
-// do something with notification
+
+// GetNumberOfOrderedItems - количество заказанных товаров за период
+func (r *PostgresReportRepository) GetNumberOfOrderedItems(startDate, endDate string) (map[string]int, error) {
+	query := `
+		SELECT 
+			mi.name,
+			COALESCE(SUM(oi.quantity), 0)::int as total
+		FROM menu_items mi
+		LEFT JOIN order_items oi ON mi.id = oi.menu_item_id
+		LEFT JOIN orders o ON oi.order_id = o.id
+		WHERE ($1 = '' OR o.created_at >= $1::timestamptz)
+		  AND ($2 = '' OR o.created_at <= $2::timestamptz)
+		GROUP BY mi.name
+		ORDER BY mi.name
+	`
+
+	rows, err := r.db.Query(query, startDate, endDate)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get ordered items: %v", err)
+	}
+	defer rows.Close()
+
+	result := make(map[string]int)
+	for rows.Next() {
+		var name string
+		var total int
+
+		err := rows.Scan(&name, &total)
+		if err != nil {
+			return nil, fmt.Errorf("failed to scan: %v", err)
+		}
+
+		result[name] = total
+	}
+
+	if err = rows.Err(); err != nil {
+		return nil, fmt.Errorf("error iterating: %v", err)
+	}
+
+	return result, nil
+}
+
+// FullTextSearch - полнотекстовый поиск
+func (r *PostgresReportRepository) FullTextSearch(query, filter string, minPrice, maxPrice float64) (*models.SearchResponse, error) {
+	response := &models.SearchResponse{
+		MenuItems: []models.SearchMenuItem{},
+		Orders:    []models.SearchOrder{},
+	}
+
+	// Поиск в меню
+	if filter == "" || filter == "all" || strings.Contains(filter, "menu") {
+		menuQuery := `
+			SELECT 
+				id, name, description, price,
+				ts_rank(to_tsvector('english', name || ' ' || description), 
+						plainto_tsquery('english', $1)) as relevance
+			FROM menu_items
+			WHERE to_tsvector('english', name || ' ' || description) 
+				  @@ plainto_tsquery('english', $1)
+			  AND ($2 = 0 OR price >= $2)
+			  AND ($3 = 0 OR price <= $3)
+			ORDER BY relevance DESC
+			LIMIT 10
+		`
+
+		rows, err := r.db.Query(menuQuery, query, minPrice, maxPrice)
+		if err != nil {
+			return nil, fmt.Errorf("failed to search menu: %v", err)
+		}
+		defer rows.Close()
+
+		for rows.Next() {
+			var item models.SearchMenuItem
+			err := rows.Scan(&item.ID, &item.Name, &item.Description, &item.Price, &item.Relevance)
+			if err != nil {
+				return nil, fmt.Errorf("failed to scan menu item: %v", err)
+			}
+			response.MenuItems = append(response.MenuItems, item)
+		}
+	}
+
+	// Поиск в заказах
+	if filter == "" || filter == "all" || strings.Contains(filter, "orders") {
+		orderQuery := `
+			SELECT DISTINCT
+				o.id,
+				o.customer_name,
+				o.total_amount,
+				ts_rank(to_tsvector('english', o.customer_name), 
+						plainto_tsquery('english', $1)) as relevance
+			FROM orders o
+			WHERE to_tsvector('english', o.customer_name) 
+				  @@ plainto_tsquery('english', $1)
+			  AND ($2 = 0 OR o.total_amount >= $2)
+			  AND ($3 = 0 OR o.total_amount <= $3)
+			ORDER BY relevance DESC
+			LIMIT 10
+		`
+
+		rows, err := r.db.Query(orderQuery, query, minPrice, maxPrice)
+		if err != nil {
+			return nil, fmt.Errorf("failed to search orders: %v", err)
+		}
+		defer rows.Close()
+
+		for rows.Next() {
+			var orderSearchResult models.SearchOrder
+			err := rows.Scan(&orderSearchResult.ID, &orderSearchResult.CustomerName, &orderSearchResult.Total, &orderSearchResult.Relevance)
+			if err != nil {
+				return nil, fmt.Errorf("failed to scan order: %v", err)
+			}
+
+			// Получить items для этого заказа
+			itemsQuery := `
+				SELECT mi.name
+				FROM order_items oi
+				JOIN menu_items mi ON oi.menu_item_id = mi.id
+				WHERE oi.order_id = $1
+			`
+			itemRows, err := r.db.Query(itemsQuery, orderSearchResult.ID)
+			if err != nil {
+				continue
+			}
+
+			orderSearchResult.Items = []string{}
+			for itemRows.Next() {
+				var itemName string
+				itemRows.Scan(&itemName)
+				orderSearchResult.Items = append(orderSearchResult.Items, itemName)
+			}
+			itemRows.Close()
+
+			response.Orders = append(response.Orders, orderSearchResult)
+		}
+	}
+
+	response.TotalMatches = len(response.MenuItems) + len(response.Orders)
+	return response, nil
+}
+
+// GetOrderedItemsByPeriod - товары по периодам
+func (r *PostgresReportRepository) GetOrderedItemsByPeriod(period, month string, year int) (*models.PeriodResponse, error) {
+	response := &models.PeriodResponse{
+		Period:       period,
+		OrderedItems: []map[string]int{},
+	}
+
+	if period == "day" {
+		// По дням месяца
+		response.Month = month
+
+		query := `
+			SELECT 
+				EXTRACT(DAY FROM o.created_at)::int as day,
+				COUNT(oi.id)::int as total
+			FROM orders o
+			JOIN order_items oi ON o.id = oi.order_id
+			WHERE EXTRACT(MONTH FROM o.created_at) = $1
+			  AND EXTRACT(YEAR FROM o.created_at) = $2
+			GROUP BY day
+			ORDER BY day
+		`
+
+		monthNum := monthToNumber(month)
+		rows, err := r.db.Query(query, monthNum, year)
+		if err != nil {
+			return nil, fmt.Errorf("failed to get items by day: %v", err)
+		}
+		defer rows.Close()
+
+		for rows.Next() {
+			var day, total int
+			rows.Scan(&day, &total)
+
+			dayStr := fmt.Sprintf("%d", day)
+			response.OrderedItems = append(response.OrderedItems, map[string]int{dayStr: total})
+		}
+
+	} else if period == "month" {
+		// По месяцам года
+		response.Year = fmt.Sprintf("%d", year)
+
+		query := `
+			SELECT 
+				EXTRACT(MONTH FROM o.created_at)::int as month,
+				COUNT(oi.id)::int as total
+			FROM orders o
+			JOIN order_items oi ON o.id = oi.order_id
+			WHERE EXTRACT(YEAR FROM o.created_at) = $1
+			GROUP BY month
+			ORDER BY month
+		`
+
+		rows, err := r.db.Query(query, year)
+		if err != nil {
+			return nil, fmt.Errorf("failed to get items by month: %v", err)
+		}
+		defer rows.Close()
+
+		for rows.Next() {
+			var monthNum, total int
+			rows.Scan(&monthNum, &total)
+
+			monthName := numberToMonth(monthNum)
+			response.OrderedItems = append(response.OrderedItems, map[string]int{monthName: total})
+		}
+	}
+
+	return response, nil
+}
+
+// GetRecentInventoryUpdates - последние обновления инвентаря
+func (r *PostgresReportRepository) GetRecentInventoryUpdates(limit int) ([]models.InventoryUpdate, error) {
+	query := `
+		SELECT 
+			it.inventory_id,
+			i.name,
+			ABS(it.quantity) as quantity_used,
+			i.quantity as remaining
+		FROM inventory_transactions it
+		JOIN inventory i ON it.inventory_id = i.id
+		WHERE it.quantity < 0
+		ORDER BY it.created_at DESC
+		LIMIT $1
+	`
+
+	rows, err := r.db.Query(query, limit)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get inventory updates: %v", err)
+	}
+	defer rows.Close()
+
+	var updates []models.InventoryUpdate
+	for rows.Next() {
+		var update models.InventoryUpdate
+		err := rows.Scan(&update.IngredientID, &update.Name, &update.QuantityUsed, &update.Remaining)
+		if err != nil {
+			return nil, fmt.Errorf("failed to scan inventory update: %v", err)
+		}
+		updates = append(updates, update)
+	}
+
+	return updates, nil
+}
+
+// GetTotalSales - общая сумма продаж
+func (r *PostgresReportRepository) GetTotalSales() (float64, error) {
+	query := `
+		SELECT COALESCE(SUM(total_amount), 0)
+		FROM orders
+		WHERE status = 'closed'
+	`
+
+	var total float64
+	err := r.db.QueryRow(query).Scan(&total)
+	if err != nil {
+		return 0, fmt.Errorf("failed to get total sales: %v", err)
+	}
+
+	return total, nil
+}
+
+// GetPopularItems - популярные товары
+func (r *PostgresReportRepository) GetPopularItems() ([]*models.MenuItem, error) {
+	query := `
+		SELECT 
+			mi.id, mi.name, mi.description, mi.price, mi.category,
+			COUNT(oi.id) as order_count
+		FROM menu_items mi
+		LEFT JOIN order_items oi ON mi.id = oi.menu_item_id
+		GROUP BY mi.id
+		ORDER BY order_count DESC
+		LIMIT 10
+	`
+
+	rows, err := r.db.Query(query)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get popular items: %v", err)
+	}
+	defer rows.Close()
+
+	var items []*models.MenuItem
+	for rows.Next() {
+		var item models.MenuItem
+		var orderCount int
+
+		err := rows.Scan(&item.ID, &item.Name, &item.Description, &item.Price, &item.Category, &orderCount)
+		if err != nil {
+			return nil, fmt.Errorf("failed to scan: %v", err)
+		}
+
+		items = append(items, &item)
+	}
+
+	return items, nil
+}
+
+// Helper functions
+func monthToNumber(month string) int {
+	months := map[string]int{
+		"january": 1, "february": 2, "march": 3, "april": 4,
+		"may": 5, "june": 6, "july": 7, "august": 8,
+		"september": 9, "october": 10, "november": 11, "december": 12,
+	}
+	return months[strings.ToLower(month)]
+}
+
+func numberToMonth(num int) string {
+	months := []string{
+		"", "january", "february", "march", "april", "may", "june",
+		"july", "august", "september", "october", "november", "december",
+	}
+	if num >= 1 && num <= 12 {
+		return months[num]
+	}
+	return ""
+}
