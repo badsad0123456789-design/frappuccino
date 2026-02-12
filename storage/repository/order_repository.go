@@ -47,7 +47,7 @@ func (r *PostgresOrderRepository) Create(order *models.Order) error {
 		order.CustomerName,
 		order.Status,
 		order.TotalAmount,
-	).Scan(&order.ID, &order.CreatedAt, &order.UpdatedAt)
+	).Scan(&order.ID, &order.CreatedAt, &order.UpdateAt)
 
 	if err != nil {
 		return fmt.Errorf("failed to create order: %v", err)
@@ -116,7 +116,7 @@ func (r *PostgresOrderRepository) GetAll() ([]*models.Order, error) {
 			&order.Status,
 			&order.TotalAmount,
 			&order.CreatedAt,
-			&order.UpdatedAt,
+			&order.UpdateAt,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("failed to scan order: %v", err)
@@ -200,7 +200,7 @@ func (r *PostgresOrderRepository) GetByID(id int) (*models.Order, error) {
 		&order.Status,
 		&order.TotalAmount,
 		&order.CreatedAt,
-		&order.UpdatedAt,
+		&order.UpdateAt,
 	)
 
 	if err == sql.ErrNoRows {
