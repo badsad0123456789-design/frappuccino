@@ -1,7 +1,7 @@
 package handler
 
 import (
-	"hot-coffee/internal/service"
+	"cofe/storage/service"
 	"hot-coffee/utils"
 	"log/slog"
 	"net/http"
