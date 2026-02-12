@@ -1,12 +1,13 @@
 package handler
 
 import (
-	"cofe/internal/models"
-	"cofe/storage/service"
 	"encoding/json"
+	"hot-coffee/internal/models"
+	"hot-coffee/internal/service"
 	"hot-coffee/utils"
 	"log/slog"
 	"net/http"
+	"strconv"
 )
 
 type MenuHandler struct {
@@ -17,6 +18,7 @@ func NewMenuHandler(menuService service.MenuService) *MenuHandler {
 	return &MenuHandler{menuService: menuService}
 }
 
+// CreateMenuItem - POST /menu
 func (h *MenuHandler) CreateMenuItem(w http.ResponseWriter, r *http.Request) {
 	var item models.MenuItem
 	if err := json.NewDecoder(r.Body).Decode(&item); err != nil {
@@ -34,6 +36,7 @@ func (h *MenuHandler) CreateMenuItem(w http.ResponseWriter, r *http.Request) {
 	utils.RespondJSON(w, http.StatusCreated, item)
 }
 
+// GetMenuItems - GET /menu
 func (h *MenuHandler) GetMenuItems(w http.ResponseWriter, r *http.Request) {
 	items, err := h.menuService.GetAllMenuItems()
 	if err != nil {
@@ -44,8 +47,15 @@ func (h *MenuHandler) GetMenuItems(w http.ResponseWriter, r *http.Request) {
 	utils.RespondJSON(w, http.StatusOK, items)
 }
 
+// GetMenuItem - GET /menu/{id}
 func (h *MenuHandler) GetMenuItem(w http.ResponseWriter, r *http.Request) {
-	id := utils.ExtractID(r.URL.Path, "/menu/")
+	idStr := utils.ExtractID(r.URL.Path, "/menu/")
+	id, err := strconv.Atoi(idStr) // Конвертируем string -> int
+	if err != nil {
+		utils.RespondError(w, http.StatusBadRequest, "Invalid ID format")
+		return
+	}
+
 	item, err := h.menuService.GetMenuItemByID(id)
 	if err != nil {
 		slog.Error("Failed to get menu item", "itemID", id, "error", err)
@@ -59,14 +69,21 @@ func (h *MenuHandler) GetMenuItem(w http.ResponseWriter, r *http.Request) {
 	utils.RespondJSON(w, http.StatusOK, item)
 }
 
+// UpdateMenuItem - PUT /menu/{id}
 func (h *MenuHandler) UpdateMenuItem(w http.ResponseWriter, r *http.Request) {
-	id := utils.ExtractID(r.URL.Path, "/menu/")
+	idStr := utils.ExtractID(r.URL.Path, "/menu/")
+	id, err := strconv.Atoi(idStr)
+	if err != nil {
+		utils.RespondError(w, http.StatusBadRequest, "Invalid ID format")
+		return
+	}
+
 	var item models.MenuItem
 	if err := json.NewDecoder(r.Body).Decode(&item); err != nil {
 		utils.RespondError(w, http.StatusBadRequest, "Invalid request body")
 		return
 	}
-	item.ID = id
+	item.ID = id // Присваиваем ID из URL структуре
 
 	if err := h.menuService.UpdateMenuItem(&item); err != nil {
 		slog.Error("Failed to update menu item", "itemID", id, "error", err)
@@ -78,8 +95,15 @@ func (h *MenuHandler) UpdateMenuItem(w http.ResponseWriter, r *http.Request) {
 	utils.RespondJSON(w, http.StatusOK, item)
 }
 
+// DeleteMenuItem - DELETE /menu/{id}
 func (h *MenuHandler) DeleteMenuItem(w http.ResponseWriter, r *http.Request) {
-	id := utils.ExtractID(r.URL.Path, "/menu/")
+	idStr := utils.ExtractID(r.URL.Path, "/menu/")
+	id, err := strconv.Atoi(idStr)
+	if err != nil {
+		utils.RespondError(w, http.StatusBadRequest, "Invalid ID format")
+		return
+	}
+
 	if err := h.menuService.DeleteMenuItem(id); err != nil {
 		slog.Error("Failed to delete menu item", "itemID", id, "error", err)
 		utils.RespondError(w, http.StatusInternalServerError, "Failed to delete menu item")

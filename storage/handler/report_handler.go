@@ -22,7 +22,11 @@ func (h *ReportHandler) GetTotalSales(w http.ResponseWriter, r *http.Request) {
 		utils.RespondError(w, http.StatusInternalServerError, "Failed to calculate total sales")
 		return
 	}
-	utils.RespondJSON(w, http.StatusOK, map[string]float64{"total_sales": total})
+
+	utils.RespondJSON(w, http.StatusOK, map[string]interface{}{
+		"total_sales": total,
+		"currency":    "USD",
+	})
 }
 
 func (h *ReportHandler) GetPopularItems(w http.ResponseWriter, r *http.Request) {
@@ -32,5 +36,6 @@ func (h *ReportHandler) GetPopularItems(w http.ResponseWriter, r *http.Request) 
 		utils.RespondError(w, http.StatusInternalServerError, "Failed to get popular items")
 		return
 	}
+
 	utils.RespondJSON(w, http.StatusOK, items)
 }

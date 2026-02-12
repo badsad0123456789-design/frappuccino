@@ -1,15 +1,14 @@
 package handler
 
 import (
-	"cofe/internal/models"
-	"cofe/storage/service"
 	"encoding/json"
-	"fmt"
+	"hot-coffee/internal/models"
+	"hot-coffee/internal/service"
 	"hot-coffee/utils"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
-	"time"
 )
 
 type OrderHandler struct {
@@ -28,9 +27,7 @@ func (h *OrderHandler) CreateOrder(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	order.ID = fmt.Sprintf("order%d", time.Now().Unix())
 	order.Status = "open"
-	order.CreatedAt = time.Now().Format(time.RFC3339)
 
 	if err := h.orderService.CreateOrder(&order); err != nil {
 		slog.Error("Failed to create order", "error", err)
@@ -53,7 +50,13 @@ func (h *OrderHandler) GetOrders(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *OrderHandler) GetOrder(w http.ResponseWriter, r *http.Request) {
-	id := utils.ExtractID(r.URL.Path, "/orders/")
+	idStr := utils.ExtractID(r.URL.Path, "/orders/")
+	id, err := strconv.Atoi(idStr)
+	if err != nil {
+		utils.RespondError(w, http.StatusBadRequest, "Invalid ID format")
+		return
+	}
+
 	order, err := h.orderService.GetOrderByID(id)
 	if err != nil {
 		slog.Error("Failed to get order", "orderID", id, "error", err)
@@ -68,7 +71,13 @@ func (h *OrderHandler) GetOrder(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *OrderHandler) UpdateOrder(w http.ResponseWriter, r *http.Request) {
-	id := utils.ExtractID(r.URL.Path, "/orders/")
+	idStr := utils.ExtractID(r.URL.Path, "/orders/")
+	id, err := strconv.Atoi(idStr)
+	if err != nil {
+		utils.RespondError(w, http.StatusBadRequest, "Invalid ID format")
+		return
+	}
+
 	var order models.Order
 	if err := json.NewDecoder(r.Body).Decode(&order); err != nil {
 		utils.RespondError(w, http.StatusBadRequest, "Invalid request body")
@@ -86,24 +95,13 @@ func (h *OrderHandler) UpdateOrder(w http.ResponseWriter, r *http.Request) {
 	utils.RespondJSON(w, http.StatusOK, order)
 }
 
-func (h *OrderHandler) DeleteOrder(w http.ResponseWriter, r *http.Request) {
-	id := utils.ExtractID(r.URL.Path, "/orders/")
-	if err := h.orderService.DeleteOrder(id); err != nil {
-		slog.Error("Failed to delete order", "orderID", id, "error", err)
-		utils.RespondError(w, http.StatusInternalServerError, "Failed to delete order")
-		return
-	}
-
-	slog.Info("Order deleted", "orderID", id)
-	w.WriteHeader(http.StatusNoContent)
-}
-
 func (h *OrderHandler) CloseOrder(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.Path
-	id := strings.TrimSuffix(strings.TrimPrefix(path, "/orders/"), "/close")
+	idStr := strings.TrimSuffix(strings.TrimPrefix(path, "/orders/"), "/close")
 
-	if id == "" {
-		utils.RespondError(w, http.StatusBadRequest, "Order ID is required")
+	id, err := strconv.Atoi(idStr)
+	if err != nil {
+		utils.RespondError(w, http.StatusBadRequest, "Invalid ID format")
 		return
 	}
 
@@ -111,22 +109,16 @@ func (h *OrderHandler) CloseOrder(w http.ResponseWriter, r *http.Request) {
 		slog.Error("Failed to close order", "orderID", id, "error", err)
 
 		errMsg := err.Error()
-
-		// 404 - Не найдено
-		if strings.Contains(errMsg, "not found") {
-			utils.RespondError(w, http.StatusNotFound, errMsg)
-			return
-		}
-
-		// 400 - Ошибка клиента
-		if strings.Contains(errMsg, "already closed") ||
-			strings.Contains(errMsg, "insufficient") ||
-			strings.Contains(errMsg, "does not exist") {
+		if strings.Contains(errMsg, "Недостаточно ингредиентов") {
 			utils.RespondError(w, http.StatusBadRequest, errMsg)
 			return
 		}
 
-		// 500 - Ошибка сервера (все остальное)
+		if strings.Contains(errMsg, "not found") {
+			utils.RespondError(w, http.StatusNotFound, "Order not found")
+			return
+		}
+
 		utils.RespondError(w, http.StatusInternalServerError, "Internal server error")
 		return
 	}
