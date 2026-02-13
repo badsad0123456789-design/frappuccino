@@ -1,3 +1,5 @@
 module cofe
 
 go 1.22.6
+
+require github.com/lib/pq v1.11.2

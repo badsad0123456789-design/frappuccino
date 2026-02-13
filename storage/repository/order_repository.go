@@ -1,10 +1,11 @@
 package repository
 
 import (
-	"cofe/internal/models"
 	"database/sql"
 	"encoding/json"
 	"fmt"
+
+	"cofe/internal/models"
 
 	"github.com/lib/pq"
 )
@@ -48,7 +49,6 @@ func (r *PostgresOrderRepository) Create(order *models.Order) error {
 		order.Status,
 		order.TotalAmount,
 	).Scan(&order.ID, &order.CreatedAt, &order.UpdatedAt)
-
 	if err != nil {
 		return fmt.Errorf("failed to create order: %v", err)
 	}
@@ -76,7 +76,6 @@ func (r *PostgresOrderRepository) Create(order *models.Order) error {
 			item.PriceAtOrder,
 			customizationJSON,
 		)
-
 		if err != nil {
 			return fmt.Errorf("failed to create order item: %v", err)
 		}

@@ -1,9 +1,10 @@
 package repository
 
 import (
-	"cofe/internal/models"
 	"database/sql"
 	"fmt"
+
+	"cofe/internal/models"
 
 	"github.com/lib/pq"
 )

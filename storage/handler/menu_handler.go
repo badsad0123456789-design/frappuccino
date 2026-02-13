@@ -1,10 +1,13 @@
 package handler
 
 import (
-	"cofe/internal/models"
-	"cofe/storage/service"
 	"encoding/json"
 	"net/http"
+	"strconv"
+
+	"cofe/internal/models"
+	"cofe/storage/service" // Исправлен путь к сервисам
+	"cofe/storage/utils"   // Используем твой пакет утилит
 )
 
 type MenuHandler struct {
@@ -19,80 +22,84 @@ func NewMenuHandler(menuService service.MenuService) *MenuHandler {
 func (h *MenuHandler) CreateMenuItem(w http.ResponseWriter, r *http.Request) {
 	var item models.MenuItem
 	if err := json.NewDecoder(r.Body).Decode(&item); err != nil {
-		respondError(w, http.StatusBadRequest, "Invalid request body")
+		utils.RespondError(w, http.StatusBadRequest, "Invalid request body")
 		return
 	}
 
 	if err := h.menuService.CreateMenuItem(&item); err != nil {
-		respondError(w, http.StatusInternalServerError, err.Error())
+		utils.RespondError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 
-	respondJSON(w, http.StatusCreated, item)
+	utils.RespondJSON(w, http.StatusCreated, item)
 }
 
 // GetMenuItems - GET /menu
 func (h *MenuHandler) GetMenuItems(w http.ResponseWriter, r *http.Request) {
 	items, err := h.menuService.GetAllMenuItems()
 	if err != nil {
-		respondError(w, http.StatusInternalServerError, "Failed to retrieve menu items")
+		utils.RespondError(w, http.StatusInternalServerError, "Failed to retrieve menu items")
 		return
 	}
-	respondJSON(w, http.StatusOK, items)
+	utils.RespondJSON(w, http.StatusOK, items)
 }
 
 // GetMenuItem - GET /menu/{id}
 func (h *MenuHandler) GetMenuItem(w http.ResponseWriter, r *http.Request) {
-	id, err := extractID(r.URL.Path, "/menu/")
+	idStr := utils.ExtractID(r.URL.Path, "/menu/")
+	id, err := strconv.Atoi(idStr) // Конвертируем string -> int для Postgres
 	if err != nil {
-		respondError(w, http.StatusBadRequest, "Invalid ID format")
+		utils.RespondError(w, http.StatusBadRequest, "Invalid ID format")
 		return
 	}
 
 	item, err := h.menuService.GetMenuItemByID(id)
 	if err != nil {
-		respondError(w, http.StatusInternalServerError, "Failed to retrieve menu item")
+		utils.RespondError(w, http.StatusInternalServerError, "Failed to retrieve menu item")
 		return
 	}
 	if item == nil {
-		respondError(w, http.StatusNotFound, "Menu item not found")
+		utils.RespondError(w, http.StatusNotFound, "Menu item not found")
 		return
 	}
-	respondJSON(w, http.StatusOK, item)
+	utils.RespondJSON(w, http.StatusOK, item)
 }
 
 // UpdateMenuItem - PUT /menu/{id}
 func (h *MenuHandler) UpdateMenuItem(w http.ResponseWriter, r *http.Request) {
-	id, err := extractID(r.URL.Path, "/menu/")
+	idStr := utils.ExtractID(r.URL.Path, "/menu/")
+	id, err := strconv.Atoi(idStr)
 	if err != nil {
-		respondError(w, http.StatusBadRequest, "Invalid ID format")
+		utils.RespondError(w, http.StatusBadRequest, "Invalid ID format")
 		return
 	}
 
 	var item models.MenuItem
 	if err := json.NewDecoder(r.Body).Decode(&item); err != nil {
-		respondError(w, http.StatusBadRequest, "Invalid request body")
+		utils.RespondError(w, http.StatusBadRequest, "Invalid request body")
 		return
 	}
 
+	// Передаем ID в сервис для обновления конкретной позиции
 	if err := h.menuService.UpdateMenuItem(id, &item); err != nil {
-		respondError(w, http.StatusInternalServerError, err.Error())
+		utils.RespondError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 
-	respondJSON(w, http.StatusOK, item)
+	utils.RespondJSON(w, http.StatusOK, item)
 }
 
 // DeleteMenuItem - DELETE /menu/{id}
 func (h *MenuHandler) DeleteMenuItem(w http.ResponseWriter, r *http.Request) {
-	id, err := extractID(r.URL.Path, "/menu/")
+	idStr := utils.ExtractID(r.URL.Path, "/menu/")
+	id, err := strconv.Atoi(idStr)
 	if err != nil {
-		respondError(w, http.StatusBadRequest, "Invalid ID format")
+		utils.RespondError(w, http.StatusBadRequest, "Invalid ID format")
 		return
 	}
 
 	if err := h.menuService.DeleteMenuItem(id); err != nil {
-		respondError(w, http.StatusInternalServerError, err.Error())
+		utils.RespondError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 
@@ -107,7 +114,7 @@ func (h *MenuHandler) HandleMenu(w http.ResponseWriter, r *http.Request) {
 	case http.MethodPost:
 		h.CreateMenuItem(w, r)
 	default:
-		respondError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		utils.RespondError(w, http.StatusMethodNotAllowed, "Method not allowed")
 	}
 }
 
@@ -121,6 +128,6 @@ func (h *MenuHandler) HandleMenuByID(w http.ResponseWriter, r *http.Request) {
 	case http.MethodDelete:
 		h.DeleteMenuItem(w, r)
 	default:
-		respondError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		utils.RespondError(w, http.StatusMethodNotAllowed, "Method not allowed")
 	}
 }

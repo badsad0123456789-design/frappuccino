@@ -34,7 +34,6 @@ type OrderItem struct {
 	Customization json.RawMessage `json:"customization"`
 }
 
-// Inventory - main inventory structure
 type Inventory struct {
 	ID          int       `json:"id"`
 	Name        string    `json:"name"`
@@ -43,22 +42,14 @@ type Inventory struct {
 	LastUpdated time.Time `json:"last_updated"`
 }
 
-// InventoryItem - for pagination responses
-type InventoryItem struct {
-	ID          int       `json:"id"`
-	Name        string    `json:"name"`
-	Quantity    float64   `json:"quantity"`
-	Unit        string    `json:"unit"`
-	LastUpdated time.Time `json:"last_updated"`
-}
+// --- Response структуры для отчетов и эндпоинтов ---
 
-// Response structures for endpoints
 type LeftoversResponse struct {
-	CurrentPage int             `json:"current_page"`
-	HasNextPage bool            `json:"has_next_page"`
-	PageSize    int             `json:"page_size"`
-	TotalPages  int             `json:"total_pages"`
-	Data        []InventoryItem `json:"data"`
+	CurrentPage int         `json:"current_page"`
+	HasNextPage bool        `json:"has_next_page"`
+	PageSize    int         `json:"page_size"`
+	TotalPages  int         `json:"total_pages"`
+	Data        []Inventory `json:"data"`
 }
 
 type SearchResponse struct {

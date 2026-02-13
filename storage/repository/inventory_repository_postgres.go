@@ -1,10 +1,11 @@
 package repository
 
 import (
-	"cofe/internal/models"
 	"database/sql"
 	"fmt"
 	"math"
+
+	"cofe/internal/models"
 )
 
 type InventoryRepository interface {
@@ -20,17 +21,18 @@ type PostgresInventoryRepository struct {
 	db *sql.DB
 }
 
-func NewPostgresInventoryRepository(db *sql.DB) *PostgresInventoryRepository {
+// Изменено возвращаемое значение на интерфейс для гибкости
+func NewPostgresInventoryRepository(db *sql.DB) InventoryRepository {
 	return &PostgresInventoryRepository{db: db}
 }
 
 // Create - create new inventory item
 func (r *PostgresInventoryRepository) Create(item *models.Inventory) error {
 	query := `
-		INSERT INTO inventory (name, quantity, unit, last_updated)
-		VALUES ($1, $2, $3, NOW())
-		RETURNING id, last_updated
-	`
+        INSERT INTO inventory (name, quantity, unit, last_updated)
+        VALUES ($1, $2, $3, NOW())
+        RETURNING id, last_updated
+    `
 
 	err := r.db.QueryRow(
 		query,
@@ -48,10 +50,10 @@ func (r *PostgresInventoryRepository) Create(item *models.Inventory) error {
 // GetAll - get all inventory items
 func (r *PostgresInventoryRepository) GetAll() ([]*models.Inventory, error) {
 	query := `
-		SELECT id, name, quantity, unit, last_updated
-		FROM inventory
-		ORDER BY id
-	`
+        SELECT id, name, quantity, unit, last_updated
+        FROM inventory
+        ORDER BY id
+    `
 
 	rows, err := r.db.Query(query)
 	if err != nil {
@@ -87,10 +89,10 @@ func (r *PostgresInventoryRepository) GetAll() ([]*models.Inventory, error) {
 // GetByID - get inventory item by ID
 func (r *PostgresInventoryRepository) GetByID(id int) (*models.Inventory, error) {
 	query := `
-		SELECT id, name, quantity, unit, last_updated
-		FROM inventory
-		WHERE id = $1
-	`
+        SELECT id, name, quantity, unit, last_updated
+        FROM inventory
+        WHERE id = $1
+    `
 
 	var item models.Inventory
 
@@ -115,14 +117,14 @@ func (r *PostgresInventoryRepository) GetByID(id int) (*models.Inventory, error)
 // Update - update inventory item
 func (r *PostgresInventoryRepository) Update(item *models.Inventory) error {
 	query := `
-		UPDATE inventory
-		SET name = $1,
-		    quantity = $2,
-		    unit = $3,
-		    last_updated = NOW()
-		WHERE id = $4
-		RETURNING last_updated
-	`
+        UPDATE inventory
+        SET name = $1,
+            quantity = $2,
+            unit = $3,
+            last_updated = NOW()
+        WHERE id = $4
+        RETURNING last_updated
+    `
 
 	err := r.db.QueryRow(
 		query,
@@ -167,9 +169,7 @@ func (r *PostgresInventoryRepository) Delete(id int) error {
 func (r *PostgresInventoryRepository) GetLeftovers(sortBy string, page, pageSize int) (*models.LeftoversResponse, error) {
 	// Validate sortBy
 	orderColumn := "quantity"
-	if sortBy == "quantity" {
-		orderColumn = "quantity"
-	} else if sortBy == "name" {
+	if sortBy == "name" {
 		orderColumn = "name"
 	}
 
@@ -183,16 +183,19 @@ func (r *PostgresInventoryRepository) GetLeftovers(sortBy string, page, pageSize
 
 	// Calculate pagination
 	totalPages := int(math.Ceil(float64(totalItems) / float64(pageSize)))
+	if totalPages == 0 {
+		totalPages = 1
+	} // Чтобы не было 0 страниц
 	offset := (page - 1) * pageSize
 	hasNextPage := page < totalPages
 
 	// Get data
 	query := fmt.Sprintf(`
-		SELECT id, name, quantity, unit, last_updated
-		FROM inventory
-		ORDER BY %s
-		LIMIT $1 OFFSET $2
-	`, orderColumn)
+        SELECT id, name, quantity, unit, last_updated
+        FROM inventory
+        ORDER BY %s
+        LIMIT $1 OFFSET $2
+    `, orderColumn)
 
 	rows, err := r.db.Query(query, pageSize, offset)
 	if err != nil {
@@ -200,9 +203,10 @@ func (r *PostgresInventoryRepository) GetLeftovers(sortBy string, page, pageSize
 	}
 	defer rows.Close()
 
-	var items []models.InventoryItem
+	// Используем models.Inventory, чтобы соответствовать Data []Inventory в LeftoversResponse
+	var items []models.Inventory
 	for rows.Next() {
-		var item models.InventoryItem
+		var item models.Inventory
 		err := rows.Scan(
 			&item.ID,
 			&item.Name,
@@ -225,7 +229,7 @@ func (r *PostgresInventoryRepository) GetLeftovers(sortBy string, page, pageSize
 		HasNextPage: hasNextPage,
 		PageSize:    pageSize,
 		TotalPages:  totalPages,
-		Data:        items,
+		Data:        items, // Теперь типы совпадают
 	}
 
 	return response, nil

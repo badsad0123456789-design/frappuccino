@@ -1,11 +1,13 @@
 package handler
 
 import (
-	"cofe/internal/models"
-	"cofe/storage/service"
 	"encoding/json"
 	"net/http"
 	"strconv"
+
+	"cofe/internal/models"
+	"cofe/storage/service"
+	"cofe/storage/utils"
 )
 
 type InventoryHandler struct {
@@ -20,81 +22,85 @@ func NewInventoryHandler(inventoryService service.InventoryService) *InventoryHa
 func (h *InventoryHandler) CreateInventoryItem(w http.ResponseWriter, r *http.Request) {
 	var item models.Inventory
 	if err := json.NewDecoder(r.Body).Decode(&item); err != nil {
-		respondError(w, http.StatusBadRequest, "Invalid request body")
+		utils.RespondError(w, http.StatusBadRequest, "Invalid request body")
 		return
 	}
 
 	if err := h.inventoryService.CreateInventoryItem(&item); err != nil {
-		respondError(w, http.StatusInternalServerError, err.Error())
+		utils.RespondError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 
-	respondJSON(w, http.StatusCreated, item)
+	utils.RespondJSON(w, http.StatusCreated, item)
 }
 
 // GetInventoryItems - GET /inventory
 func (h *InventoryHandler) GetInventoryItems(w http.ResponseWriter, r *http.Request) {
 	items, err := h.inventoryService.GetAllInventory()
 	if err != nil {
-		respondError(w, http.StatusInternalServerError, "Failed to retrieve inventory")
+		utils.RespondError(w, http.StatusInternalServerError, "Failed to retrieve inventory")
 		return
 	}
-	respondJSON(w, http.StatusOK, items)
+	utils.RespondJSON(w, http.StatusOK, items)
 }
 
 // GetInventoryItem - GET /inventory/{id}
 func (h *InventoryHandler) GetInventoryItem(w http.ResponseWriter, r *http.Request) {
-	id, err := extractID(r.URL.Path, "/inventory/")
+	// Конвертируем ID в int, так как в init.sql это SERIAL
+	idStr := utils.ExtractID(r.URL.Path, "/inventory/")
+	id, err := strconv.Atoi(idStr)
 	if err != nil {
-		respondError(w, http.StatusBadRequest, "Invalid ID format")
+		utils.RespondError(w, http.StatusBadRequest, "Invalid ID format")
 		return
 	}
 
 	item, err := h.inventoryService.GetInventoryByID(id)
 	if err != nil {
-		respondError(w, http.StatusInternalServerError, "Failed to retrieve item")
+		utils.RespondError(w, http.StatusInternalServerError, "Failed to retrieve item")
 		return
 	}
 	if item == nil {
-		respondError(w, http.StatusNotFound, "Item not found")
+		utils.RespondError(w, http.StatusNotFound, "Item not found")
 		return
 	}
 
-	respondJSON(w, http.StatusOK, item)
+	utils.RespondJSON(w, http.StatusOK, item)
 }
 
 // UpdateInventoryItem - PUT /inventory/{id}
 func (h *InventoryHandler) UpdateInventoryItem(w http.ResponseWriter, r *http.Request) {
-	id, err := extractID(r.URL.Path, "/inventory/")
+	idStr := utils.ExtractID(r.URL.Path, "/inventory/")
+	id, err := strconv.Atoi(idStr)
 	if err != nil {
-		respondError(w, http.StatusBadRequest, "Invalid ID format")
+		utils.RespondError(w, http.StatusBadRequest, "Invalid ID format")
 		return
 	}
 
 	var item models.Inventory
 	if err := json.NewDecoder(r.Body).Decode(&item); err != nil {
-		respondError(w, http.StatusBadRequest, "Invalid request body")
+		utils.RespondError(w, http.StatusBadRequest, "Invalid request body")
 		return
 	}
 
 	if err := h.inventoryService.UpdateInventory(id, &item); err != nil {
-		respondError(w, http.StatusInternalServerError, err.Error())
+		utils.RespondError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 
-	respondJSON(w, http.StatusOK, item)
+	utils.RespondJSON(w, http.StatusOK, item)
 }
 
 // DeleteInventoryItem - DELETE /inventory/{id}
 func (h *InventoryHandler) DeleteInventoryItem(w http.ResponseWriter, r *http.Request) {
-	id, err := extractID(r.URL.Path, "/inventory/")
+	idStr := utils.ExtractID(r.URL.Path, "/inventory/")
+	id, err := strconv.Atoi(idStr)
 	if err != nil {
-		respondError(w, http.StatusBadRequest, "Invalid ID format")
+		utils.RespondError(w, http.StatusBadRequest, "Invalid ID format")
 		return
 	}
 
 	if err := h.inventoryService.DeleteInventory(id); err != nil {
-		respondError(w, http.StatusInternalServerError, err.Error())
+		utils.RespondError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 
@@ -103,7 +109,6 @@ func (h *InventoryHandler) DeleteInventoryItem(w http.ResponseWriter, r *http.Re
 
 // GetLeftovers - GET /inventory/getLeftOvers
 func (h *InventoryHandler) GetLeftovers(w http.ResponseWriter, r *http.Request) {
-	// Parse query parameters
 	sortBy := r.URL.Query().Get("sortBy")
 	pageStr := r.URL.Query().Get("page")
 	pageSizeStr := r.URL.Query().Get("pageSize")
@@ -111,7 +116,6 @@ func (h *InventoryHandler) GetLeftovers(w http.ResponseWriter, r *http.Request) 
 	page, _ := strconv.Atoi(pageStr)
 	pageSize, _ := strconv.Atoi(pageSizeStr)
 
-	// Defaults
 	if page <= 0 {
 		page = 1
 	}
@@ -121,27 +125,43 @@ func (h *InventoryHandler) GetLeftovers(w http.ResponseWriter, r *http.Request) 
 
 	response, err := h.inventoryService.GetLeftovers(sortBy, page, pageSize)
 	if err != nil {
-		respondError(w, http.StatusInternalServerError, "Failed to get leftovers")
+		utils.RespondError(w, http.StatusInternalServerError, "Failed to get leftovers")
 		return
 	}
 
-	respondJSON(w, http.StatusOK, response)
+	utils.RespondJSON(w, http.StatusOK, response)
 }
 
-// HandleInventory - router для /inventory
+// HandleInventory - основной маршрутизатор для пути /inventory
 func (h *InventoryHandler) HandleInventory(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
+		// Проверяем, не является ли это запросом остатков (если путь совпадает)
+		// В стандартном http.ServeMux /inventory/getLeftOvers может попасть сюда
+		if r.URL.Path == "/inventory/getLeftOvers" {
+			h.GetLeftovers(w, r)
+			return
+		}
 		h.GetInventoryItems(w, r)
 	case http.MethodPost:
 		h.CreateInventoryItem(w, r)
 	default:
-		respondError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		utils.RespondError(w, http.StatusMethodNotAllowed, "Method not allowed")
 	}
 }
 
-// HandleInventoryByID - router для /inventory/{id}
+// HandleInventoryByID - маршрутизатор для путей /inventory/{id}
 func (h *InventoryHandler) HandleInventoryByID(w http.ResponseWriter, r *http.Request) {
+	// Если путь /inventory/getLeftOvers попал сюда через роутинг по префиксу
+	if r.URL.Path == "/inventory/getLeftOvers" {
+		if r.Method == http.MethodGet {
+			h.GetLeftovers(w, r)
+		} else {
+			utils.RespondError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		}
+		return
+	}
+
 	switch r.Method {
 	case http.MethodGet:
 		h.GetInventoryItem(w, r)
@@ -150,6 +170,6 @@ func (h *InventoryHandler) HandleInventoryByID(w http.ResponseWriter, r *http.Re
 	case http.MethodDelete:
 		h.DeleteInventoryItem(w, r)
 	default:
-		respondError(w, http.StatusMethodNotAllowed, "Method not allowed")
+		utils.RespondError(w, http.StatusMethodNotAllowed, "Method not allowed")
 	}
 }

@@ -1,4 +1,4 @@
-package handler
+package utils
 
 import (
 	"encoding/json"
@@ -8,14 +8,14 @@ import (
 )
 
 // respondJSON sends a JSON response with the given status code
-func respondJSON(w http.ResponseWriter, statusCode int, data interface{}) {
+func RespondJSON(w http.ResponseWriter, statusCode int, data interface{}) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(statusCode)
 	json.NewEncoder(w).Encode(data)
 }
 
 // respondError sends a JSON error response
-func respondError(w http.ResponseWriter, statusCode int, message string) {
+func RespondError(w http.ResponseWriter, statusCode int, message string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(statusCode)
 	json.NewEncoder(w).Encode(map[string]string{
@@ -25,24 +25,12 @@ func respondError(w http.ResponseWriter, statusCode int, message string) {
 
 // extractID extracts an integer ID from a URL path
 // Example: extractID("/orders/123", "/orders/") returns 123
-func extractID(path, prefix string) (int, error) {
-	// Remove the prefix
-	idStr := strings.TrimPrefix(path, prefix)
-
-	// Remove any trailing slashes or additional path segments
-	idStr = strings.Split(idStr, "/")[0]
-
-	// Convert to integer
-	id, err := strconv.Atoi(idStr)
-	if err != nil {
-		return 0, err
-	}
-
-	return id, nil
+func ExtractID(path string, prefix string) string {
+	return strings.TrimPrefix(path, prefix)
 }
 
 // parseFloat parses a string to float64, returns 0 if empty or invalid
-func parseFloat(s string) float64 {
+func ParseFloat(s string) float64 {
 	if s == "" {
 		return 0
 	}
@@ -54,7 +42,7 @@ func parseFloat(s string) float64 {
 }
 
 // parseInt parses a string to int, returns 0 if empty or invalid
-func parseInt(s string) int {
+func ParseInt(s string) int {
 	if s == "" {
 		return 0
 	}

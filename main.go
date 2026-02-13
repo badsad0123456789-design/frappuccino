@@ -1,19 +1,20 @@
 package main
 
 import (
+	"log"
+	"net/http"
+
 	"cofe/config"
 	"cofe/storage/handler"
 	"cofe/storage/repository"
 	"cofe/storage/service"
-	"log"
-	"net/http"
 )
 
 func main() {
 	// 1. Connect to database
 	db, err := config.InitDB()
 	if err != nil {
-		log.Fatal("Failed to connect to database:", err)
+		log.Fatal("Failed to connect to database: ", err)
 	}
 	defer db.Close()
 
