@@ -250,6 +250,7 @@ func (r *PostgresOrderRepository) GetByID(id int) (*models.Order, error) {
 }
 
 // Update - update order
+// Update - update order
 func (r *PostgresOrderRepository) Update(order *models.Order) error {
 	tx, err := r.db.Begin()
 	if err != nil {
@@ -257,16 +258,18 @@ func (r *PostgresOrderRepository) Update(order *models.Order) error {
 	}
 	defer tx.Rollback()
 
-	// 1. Update order
+	// 1. Update order (Добавлен статус $2 и сдвинуты индексы остальных полей)
 	orderQuery := `
-		UPDATE orders
-		SET customer_name = $1,
-		    total_amount = $2,
-		    updated_at = NOW()
-		WHERE id = $3
-	`
+        UPDATE orders
+        SET customer_name = $1,
+            status = $2,
+total_amount = CASE WHEN $3 = 0 THEN total_amount ELSE $3 END, -- Если пришел 0, оставляем старую сумму
+            updated_at = NOW()
+        WHERE id = $4
+    `
 
-	result, err := tx.Exec(orderQuery, order.CustomerName, order.TotalAmount, order.ID)
+	// Мы передаем order.Status, чтобы изменения из PUT сохранялись
+	result, err := tx.Exec(orderQuery, order.CustomerName, order.Status, order.TotalAmount, order.ID)
 	if err != nil {
 		return fmt.Errorf("failed to update order: %v", err)
 	}
@@ -279,40 +282,44 @@ func (r *PostgresOrderRepository) Update(order *models.Order) error {
 		return fmt.Errorf("order not found")
 	}
 
-	// 2. Delete old order_items
-	_, err = tx.Exec("DELETE FROM order_items WHERE order_id = $1", order.ID)
-	if err != nil {
-		return fmt.Errorf("failed to delete old order items: %v", err)
-	}
-
-	// 3. Create new order_items
-	itemQuery := `
-		INSERT INTO order_items (order_id, menu_item_id, quantity, price_at_order, customization)
-		VALUES ($1, $2, $3, $4, $5)
-	`
-
-	for _, item := range order.Items {
-		var customizationJSON []byte
-		if item.Customization != nil {
-			customizationJSON = item.Customization
-		} else {
-			customizationJSON = []byte("{}")
-		}
-
-		_, err = tx.Exec(
-			itemQuery,
-			order.ID,
-			item.MenuItemID,
-			item.Quantity,
-			item.PriceAtOrder,
-			customizationJSON,
-		)
+	// 2. Обновляем товары ТОЛЬКО если они были переданы в запросе.
+	// Если слайс пустой, мы считаем, что пользователь просто обновляет метаданные заказа (имя/статус)
+	if len(order.Items) > 0 {
+		// Удаляем старые только при наличии новых
+		_, err = tx.Exec("DELETE FROM order_items WHERE order_id = $1", order.ID)
 		if err != nil {
-			return fmt.Errorf("failed to create order item: %v", err)
+			return fmt.Errorf("failed to delete old order items: %v", err)
+		}
+
+		// Вставляем новые
+		itemQuery := `
+            INSERT INTO order_items (order_id, menu_item_id, quantity, price_at_order, customization)
+            VALUES ($1, $2, $3, $4, $5)
+        `
+
+		for _, item := range order.Items {
+			var customizationJSON []byte
+			if item.Customization != nil {
+				customizationJSON = item.Customization
+			} else {
+				customizationJSON = []byte("{}")
+			}
+
+			_, err = tx.Exec(
+				itemQuery,
+				order.ID,
+				item.MenuItemID,
+				item.Quantity,
+				item.PriceAtOrder,
+				customizationJSON,
+			)
+			if err != nil {
+				return fmt.Errorf("failed to create order item: %v", err)
+			}
 		}
 	}
 
-	// 4. Commit
+	// 3. Commit
 	if err = tx.Commit(); err != nil {
 		return fmt.Errorf("failed to commit transaction: %v", err)
 	}
