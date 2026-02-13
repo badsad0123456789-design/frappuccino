@@ -12,12 +12,14 @@ type ReportService interface {
 	FullTextSearch(query, filter string, minPrice, maxPrice float64) (*models.SearchResponse, error)
 	GetOrderedItemsByPeriod(period, month string, year int) (*models.PeriodResponse, error)
 	BatchProcessOrders(orders []*models.Order) (*models.BatchResponse, error)
+	GetTotalSales() (float64, error)
+	GetPopularItems() ([]*models.MenuItem, error)
 }
 
 type ReportServiceImpl struct {
 	db           *sql.DB
 	reportRepo   repository.ReportRepository
-	orderService OrderService // Для переиспользования логики
+	orderService OrderService // For reusing logic
 }
 
 func NewReportService(db *sql.DB, reportRepo repository.ReportRepository, orderService OrderService) *ReportServiceImpl {
@@ -29,7 +31,7 @@ func NewReportService(db *sql.DB, reportRepo repository.ReportRepository, orderS
 }
 
 func (s *ReportServiceImpl) GetNumberOfOrderedItems(startDate, endDate string) (map[string]int, error) {
-	// Валидация дат (опционально)
+	// Date validation (optional)
 	return s.reportRepo.GetNumberOfOrderedItems(startDate, endDate)
 }
 
@@ -54,7 +56,7 @@ func (s *ReportServiceImpl) BatchProcessOrders(orders []*models.Order) (*models.
 		return nil, fmt.Errorf("no orders to process")
 	}
 
-	// Начать транзакцию
+	// Begin transaction
 	tx, err := s.db.Begin()
 	if err != nil {
 		return nil, err
@@ -67,11 +69,11 @@ func (s *ReportServiceImpl) BatchProcessOrders(orders []*models.Order) (*models.
 	}
 
 	for _, order := range orders {
-		// Валидация через service
+		// Validation via service
 		err := s.orderService.CreateOrder(order)
 
 		if err != nil {
-			// Заказ отклонен
+			// Order rejected
 			response.ProcessedOrders = append(response.ProcessedOrders, &models.ProcessedOrder{
 				CustomerName: order.CustomerName,
 				Status:       "rejected",
@@ -79,7 +81,7 @@ func (s *ReportServiceImpl) BatchProcessOrders(orders []*models.Order) (*models.
 			})
 			response.Summary.Rejected++
 		} else {
-			// Заказ принят
+			// Order accepted
 			response.ProcessedOrders = append(response.ProcessedOrders, &models.ProcessedOrder{
 				OrderID:      order.ID,
 				CustomerName: order.CustomerName,
@@ -93,10 +95,18 @@ func (s *ReportServiceImpl) BatchProcessOrders(orders []*models.Order) (*models.
 
 	response.Summary.TotalOrders = len(orders)
 
-	// Commit транзакции
+	// Commit transaction
 	if err := tx.Commit(); err != nil {
 		return nil, err
 	}
 
 	return response, nil
+}
+
+func (s *ReportServiceImpl) GetTotalSales() (float64, error) {
+	return s.reportRepo.GetTotalSales()
+}
+
+func (s *ReportServiceImpl) GetPopularItems() ([]*models.MenuItem, error) {
+	return s.reportRepo.GetPopularItems()
 }

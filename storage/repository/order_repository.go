@@ -26,16 +26,16 @@ func NewPostgresOrderRepository(db *sql.DB) *PostgresOrderRepository {
 	return &PostgresOrderRepository{db: db}
 }
 
-// Create - создать заказ (с транзакцией!)
+// Create - create order (with transaction!)
 func (r *PostgresOrderRepository) Create(order *models.Order) error {
-	// Начать транзакцию
+	// Begin transaction
 	tx, err := r.db.Begin()
 	if err != nil {
 		return fmt.Errorf("failed to begin transaction: %v", err)
 	}
 	defer tx.Rollback()
 
-	// 1. Создать order
+	// 1. Create order
 	orderQuery := `
 		INSERT INTO orders (customer_name, status, total_amount, created_at, updated_at)
 		VALUES ($1, $2, $3, NOW(), NOW())
@@ -47,20 +47,20 @@ func (r *PostgresOrderRepository) Create(order *models.Order) error {
 		order.CustomerName,
 		order.Status,
 		order.TotalAmount,
-	).Scan(&order.ID, &order.CreatedAt, &order.UpdateAt)
+	).Scan(&order.ID, &order.CreatedAt, &order.UpdatedAt)
 
 	if err != nil {
 		return fmt.Errorf("failed to create order: %v", err)
 	}
 
-	// 2. Создать order_items
+	// 2. Create order_items
 	itemQuery := `
 		INSERT INTO order_items (order_id, menu_item_id, quantity, price_at_order, customization)
 		VALUES ($1, $2, $3, $4, $5)
 	`
 
 	for _, item := range order.Items {
-		// Конвертировать customization в JSONB
+		// Convert customization to JSONB
 		var customizationJSON []byte
 		if item.Customization != nil {
 			customizationJSON = item.Customization
@@ -82,7 +82,7 @@ func (r *PostgresOrderRepository) Create(order *models.Order) error {
 		}
 	}
 
-	// 3. Commit транзакции
+	// 3. Commit transaction
 	if err = tx.Commit(); err != nil {
 		return fmt.Errorf("failed to commit transaction: %v", err)
 	}
@@ -90,9 +90,9 @@ func (r *PostgresOrderRepository) Create(order *models.Order) error {
 	return nil
 }
 
-// GetAll - получить все заказы (с items!)
+// GetAll - get all orders (with items!)
 func (r *PostgresOrderRepository) GetAll() ([]*models.Order, error) {
-	// 1. Получить все orders
+	// 1. Get all orders
 	orderQuery := `
 		SELECT id, customer_name, status, total_amount, created_at, updated_at
 		FROM orders
@@ -116,13 +116,13 @@ func (r *PostgresOrderRepository) GetAll() ([]*models.Order, error) {
 			&order.Status,
 			&order.TotalAmount,
 			&order.CreatedAt,
-			&order.UpdateAt,
+			&order.UpdatedAt,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("failed to scan order: %v", err)
 		}
 
-		order.Items = []models.OrderItem{} // Инициализируем пустой массив
+		order.Items = []models.OrderItem{} // Initialize empty array
 		ordersMap[order.ID] = &order
 		orderIDs = append(orderIDs, order.ID)
 	}
@@ -131,7 +131,7 @@ func (r *PostgresOrderRepository) GetAll() ([]*models.Order, error) {
 		return nil, fmt.Errorf("error iterating orders: %v", err)
 	}
 
-	// 2. Получить все order_items для этих заказов
+	// 2. Get all order_items for these orders
 	if len(orderIDs) > 0 {
 		itemQuery := `
 			SELECT order_id, menu_item_id, quantity, price_at_order, customization
@@ -164,7 +164,7 @@ func (r *PostgresOrderRepository) GetAll() ([]*models.Order, error) {
 
 			item.Customization = json.RawMessage(customizationJSON)
 
-			// Добавить item к соответствующему order
+			// Add item to corresponding order
 			if order, exists := ordersMap[orderID]; exists {
 				order.Items = append(order.Items, item)
 			}
@@ -175,7 +175,7 @@ func (r *PostgresOrderRepository) GetAll() ([]*models.Order, error) {
 		}
 	}
 
-	// 3. Конвертировать map в slice
+	// 3. Convert map to slice
 	var orders []*models.Order
 	for _, id := range orderIDs {
 		orders = append(orders, ordersMap[id])
@@ -184,9 +184,9 @@ func (r *PostgresOrderRepository) GetAll() ([]*models.Order, error) {
 	return orders, nil
 }
 
-// GetByID - получить заказ по ID (с items!)
+// GetByID - get order by ID (with items!)
 func (r *PostgresOrderRepository) GetByID(id int) (*models.Order, error) {
-	// 1. Получить order
+	// 1. Get order
 	orderQuery := `
 		SELECT id, customer_name, status, total_amount, created_at, updated_at
 		FROM orders
@@ -200,7 +200,7 @@ func (r *PostgresOrderRepository) GetByID(id int) (*models.Order, error) {
 		&order.Status,
 		&order.TotalAmount,
 		&order.CreatedAt,
-		&order.UpdateAt,
+		&order.UpdatedAt,
 	)
 
 	if err == sql.ErrNoRows {
@@ -210,7 +210,7 @@ func (r *PostgresOrderRepository) GetByID(id int) (*models.Order, error) {
 		return nil, fmt.Errorf("failed to get order: %v", err)
 	}
 
-	// 2. Получить order_items
+	// 2. Get order_items
 	itemQuery := `
 		SELECT menu_item_id, quantity, price_at_order, customization
 		FROM order_items
@@ -250,7 +250,7 @@ func (r *PostgresOrderRepository) GetByID(id int) (*models.Order, error) {
 	return &order, nil
 }
 
-// Update - обновить заказ
+// Update - update order
 func (r *PostgresOrderRepository) Update(order *models.Order) error {
 	tx, err := r.db.Begin()
 	if err != nil {
@@ -258,7 +258,7 @@ func (r *PostgresOrderRepository) Update(order *models.Order) error {
 	}
 	defer tx.Rollback()
 
-	// 1. Обновить order
+	// 1. Update order
 	orderQuery := `
 		UPDATE orders
 		SET customer_name = $1,
@@ -280,13 +280,13 @@ func (r *PostgresOrderRepository) Update(order *models.Order) error {
 		return fmt.Errorf("order not found")
 	}
 
-	// 2. Удалить старые order_items
+	// 2. Delete old order_items
 	_, err = tx.Exec("DELETE FROM order_items WHERE order_id = $1", order.ID)
 	if err != nil {
 		return fmt.Errorf("failed to delete old order items: %v", err)
 	}
 
-	// 3. Создать новые order_items
+	// 3. Create new order_items
 	itemQuery := `
 		INSERT INTO order_items (order_id, menu_item_id, quantity, price_at_order, customization)
 		VALUES ($1, $2, $3, $4, $5)
@@ -321,7 +321,7 @@ func (r *PostgresOrderRepository) Update(order *models.Order) error {
 	return nil
 }
 
-// UpdateStatus - обновить только статус (для CloseOrder!)
+// UpdateStatus - update only status (for CloseOrder!)
 func (r *PostgresOrderRepository) UpdateStatus(id int, status string) error {
 	query := `
 		UPDATE orders
@@ -346,9 +346,9 @@ func (r *PostgresOrderRepository) UpdateStatus(id int, status string) error {
 	return nil
 }
 
-// Delete - удалить заказ
+// Delete - delete order
 func (r *PostgresOrderRepository) Delete(id int) error {
-	// ON DELETE CASCADE автоматически удалит order_items
+	// ON DELETE CASCADE will automatically delete order_items
 	query := `DELETE FROM orders WHERE id = $1`
 
 	result, err := r.db.Exec(query, id)

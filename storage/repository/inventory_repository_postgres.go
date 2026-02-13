@@ -4,171 +4,151 @@ import (
 	"cofe/internal/models"
 	"database/sql"
 	"fmt"
-
-	"github.com/lib/pq"
+	"math"
 )
 
-type MenuRepository interface {
-	Create(item *models.MenuItem) error
-	GetAll() ([]*models.MenuItem, error)
-	GetByID(id int) (*models.MenuItem, error)
-	Update(item *models.MenuItem) error
+type InventoryRepository interface {
+	Create(item *models.Inventory) error
+	GetAll() ([]*models.Inventory, error)
+	GetByID(id int) (*models.Inventory, error)
+	Update(item *models.Inventory) error
 	Delete(id int) error
+	GetLeftovers(sortBy string, page, pageSize int) (*models.LeftoversResponse, error)
 }
 
-type PostgresMenuRepository struct {
+type PostgresInventoryRepository struct {
 	db *sql.DB
 }
 
-func NewPostgresMenuRepository(db *sql.DB) *PostgresMenuRepository {
-	return &PostgresMenuRepository{db: db}
+func NewPostgresInventoryRepository(db *sql.DB) *PostgresInventoryRepository {
+	return &PostgresInventoryRepository{db: db}
 }
 
-// Create - создать новый пункт меню
-func (r *PostgresMenuRepository) Create(item *models.MenuItem) error {
+// Create - create new inventory item
+func (r *PostgresInventoryRepository) Create(item *models.Inventory) error {
 	query := `
-		INSERT INTO menu_items (name, description, price, category, tags, is_available)
-		VALUES ($1, $2, $3, $4, $5, $6)
-		RETURNING id
+		INSERT INTO inventory (name, quantity, unit, last_updated)
+		VALUES ($1, $2, $3, NOW())
+		RETURNING id, last_updated
 	`
 
 	err := r.db.QueryRow(
 		query,
 		item.Name,
-		item.Description,
-		item.Price,
-		item.Category,
-		pq.Array(item.Tags), // Конвертируем []string в PostgreSQL array
-		item.IsAvailable,
-	).Scan(&item.ID)
+		item.Quantity,
+		item.Unit,
+	).Scan(&item.ID, &item.LastUpdated)
 	if err != nil {
-		return fmt.Errorf("failed to create menu item: %v", err)
+		return fmt.Errorf("failed to create inventory item: %v", err)
 	}
 
 	return nil
 }
 
-// GetAll - получить все пункты меню
-func (r *PostgresMenuRepository) GetAll() ([]*models.MenuItem, error) {
+// GetAll - get all inventory items
+func (r *PostgresInventoryRepository) GetAll() ([]*models.Inventory, error) {
 	query := `
-		SELECT id, name, description, price, category, tags, is_available
-		FROM menu_items
+		SELECT id, name, quantity, unit, last_updated
+		FROM inventory
 		ORDER BY id
 	`
 
 	rows, err := r.db.Query(query)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get menu items: %v", err)
+		return nil, fmt.Errorf("failed to get inventory items: %v", err)
 	}
 	defer rows.Close()
 
-	var items []*models.MenuItem
+	var items []*models.Inventory
 	for rows.Next() {
-		var item models.MenuItem
-		var tags pq.StringArray // Для чтения PostgreSQL array
+		var item models.Inventory
 
 		err := rows.Scan(
 			&item.ID,
 			&item.Name,
-			&item.Description,
-			&item.Price,
-			&item.Category,
-			&tags,
-			&item.IsAvailable,
+			&item.Quantity,
+			&item.Unit,
+			&item.LastUpdated,
 		)
 		if err != nil {
-			return nil, fmt.Errorf("failed to scan menu item: %v", err)
+			return nil, fmt.Errorf("failed to scan inventory item: %v", err)
 		}
 
-		item.Tags = []string(tags) // Конвертируем обратно в []string
 		items = append(items, &item)
 	}
 
 	if err = rows.Err(); err != nil {
-		return nil, fmt.Errorf("error iterating menu items: %v", err)
+		return nil, fmt.Errorf("error iterating inventory items: %v", err)
 	}
 
 	return items, nil
 }
 
-// GetByID - получить пункт меню по ID
-func (r *PostgresMenuRepository) GetByID(id int) (*models.MenuItem, error) {
+// GetByID - get inventory item by ID
+func (r *PostgresInventoryRepository) GetByID(id int) (*models.Inventory, error) {
 	query := `
-		SELECT id, name, description, price, category, tags, is_available
-		FROM menu_items
+		SELECT id, name, quantity, unit, last_updated
+		FROM inventory
 		WHERE id = $1
 	`
 
-	var item models.MenuItem
-	var tags pq.StringArray
+	var item models.Inventory
 
 	err := r.db.QueryRow(query, id).Scan(
 		&item.ID,
 		&item.Name,
-		&item.Description,
-		&item.Price,
-		&item.Category,
-		&tags,
-		&item.IsAvailable,
+		&item.Quantity,
+		&item.Unit,
+		&item.LastUpdated,
 	)
 
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("failed to get menu item: %v", err)
+		return nil, fmt.Errorf("failed to get inventory item: %v", err)
 	}
 
-	item.Tags = []string(tags)
 	return &item, nil
 }
 
-// Update - обновить пункт меню
-func (r *PostgresMenuRepository) Update(item *models.MenuItem) error {
+// Update - update inventory item
+func (r *PostgresInventoryRepository) Update(item *models.Inventory) error {
 	query := `
-		UPDATE menu_items
+		UPDATE inventory
 		SET name = $1,
-		    description = $2,
-		    price = $3,
-		    category = $4,
-		    tags = $5,
-		    is_available = $6
-		WHERE id = $7
+		    quantity = $2,
+		    unit = $3,
+		    last_updated = NOW()
+		WHERE id = $4
+		RETURNING last_updated
 	`
 
-	result, err := r.db.Exec(
+	err := r.db.QueryRow(
 		query,
 		item.Name,
-		item.Description,
-		item.Price,
-		item.Category,
-		pq.Array(item.Tags),
-		item.IsAvailable,
+		item.Quantity,
+		item.Unit,
 		item.ID,
-	)
-	if err != nil {
-		return fmt.Errorf("failed to update menu item: %v", err)
-	}
+	).Scan(&item.LastUpdated)
 
-	rowsAffected, err := result.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("failed to get rows affected: %v", err)
+	if err == sql.ErrNoRows {
+		return fmt.Errorf("inventory item not found")
 	}
-
-	if rowsAffected == 0 {
-		return fmt.Errorf("menu item not found")
+	if err != nil {
+		return fmt.Errorf("failed to update inventory item: %v", err)
 	}
 
 	return nil
 }
 
-// Delete - удалить пункт меню
-func (r *PostgresMenuRepository) Delete(id int) error {
-	query := `DELETE FROM menu_items WHERE id = $1`
+// Delete - delete inventory item
+func (r *PostgresInventoryRepository) Delete(id int) error {
+	query := `DELETE FROM inventory WHERE id = $1`
 
 	result, err := r.db.Exec(query, id)
 	if err != nil {
-		return fmt.Errorf("failed to delete menu item: %v", err)
+		return fmt.Errorf("failed to delete inventory item: %v", err)
 	}
 
 	rowsAffected, err := result.RowsAffected()
@@ -177,8 +157,76 @@ func (r *PostgresMenuRepository) Delete(id int) error {
 	}
 
 	if rowsAffected == 0 {
-		return fmt.Errorf("menu item not found")
+		return fmt.Errorf("inventory item not found")
 	}
 
 	return nil
+}
+
+// GetLeftovers - get inventory with pagination and sorting
+func (r *PostgresInventoryRepository) GetLeftovers(sortBy string, page, pageSize int) (*models.LeftoversResponse, error) {
+	// Validate sortBy
+	orderColumn := "quantity"
+	if sortBy == "quantity" {
+		orderColumn = "quantity"
+	} else if sortBy == "name" {
+		orderColumn = "name"
+	}
+
+	// Count total items
+	var totalItems int
+	countQuery := `SELECT COUNT(*) FROM inventory`
+	err := r.db.QueryRow(countQuery).Scan(&totalItems)
+	if err != nil {
+		return nil, fmt.Errorf("failed to count inventory: %v", err)
+	}
+
+	// Calculate pagination
+	totalPages := int(math.Ceil(float64(totalItems) / float64(pageSize)))
+	offset := (page - 1) * pageSize
+	hasNextPage := page < totalPages
+
+	// Get data
+	query := fmt.Sprintf(`
+		SELECT id, name, quantity, unit, last_updated
+		FROM inventory
+		ORDER BY %s
+		LIMIT $1 OFFSET $2
+	`, orderColumn)
+
+	rows, err := r.db.Query(query, pageSize, offset)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get inventory leftovers: %v", err)
+	}
+	defer rows.Close()
+
+	var items []models.InventoryItem
+	for rows.Next() {
+		var item models.InventoryItem
+		err := rows.Scan(
+			&item.ID,
+			&item.Name,
+			&item.Quantity,
+			&item.Unit,
+			&item.LastUpdated,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("failed to scan inventory item: %v", err)
+		}
+		items = append(items, item)
+	}
+
+	if err = rows.Err(); err != nil {
+		return nil, fmt.Errorf("error iterating inventory: %v", err)
+	}
+
+	response := &models.LeftoversResponse{
+		CurrentPage: page,
+		HasNextPage: hasNextPage,
+		PageSize:    pageSize,
+		TotalPages:  totalPages,
+		Data:        items,
+	}
+
+	return response, nil
 }

@@ -1,61 +1,85 @@
 package config
 
 import (
-    "database/sql"
-    "fmt"
-    "os"
-    _ "github.com/lib/pq"
+	"database/sql"
+	"fmt"
+	"os"
+
+	_ "github.com/lib/pq"
 )
 
 func InitDB() (*sql.DB, error) {
-    host := os.Getenv("DB_HOST")      // db
-    port := os.Getenv("DB_PORT")      // 5432
-    user := os.Getenv("DB_USER")      // latte
-    password := os.Getenv("DB_PASSWORD") // latte
-    dbname := os.Getenv("DB_NAME")    // frappuccino
-    
-    connStr := fmt.Sprintf("host=%s port=%s user=%s password=%s dbname=%s sslmode=disable",
-        host, port, user, password, dbname)
-    
-    db, err := sql.Open("postgres", connStr)
-    if err != nil {
-        return nil, err
-    }
-    
-    if err = db.Ping(); err != nil {
-        return nil, err
-    }
-    
-    return db, nil
+	host := os.Getenv("DB_HOST")         // db
+	port := os.Getenv("DB_PORT")         // 5432
+	user := os.Getenv("DB_USER")         // latte
+	password := os.Getenv("DB_PASSWORD") // latte
+	dbname := os.Getenv("DB_NAME")       // frappuccino
 
-tx, err := db.begin 
-if err != nil {
-	return nil 
+	connStr := fmt.Sprintf("host=%s port=%s user=%s password=%s dbname=%s sslmode=disable",
+		host, port, user, password, dbname)
+
+	db, err := sql.Open("postgres", connStr)
+	if err != nil {
+		return nil, err
+	}
+
+	if err = db.Ping(); err != nil {
+		return nil, err
+	}
+
+	return db, nil
 }
 
-_, err = tx.Exec("INSERT ...")
-if err != nil {
-	tx.Rollback()
-	return err 
-}
+// Example: How to use transactions in Go
+// tx, err := db.Begin()
+// if err != nil {
+//     return nil, err
+// }
+// defer tx.Rollback() // Will be ignored if tx.Commit() succeeds
+//
+// _, err = tx.Exec("INSERT ...")
+// if err != nil {
+//     return err
+// }
+//
+// if err = tx.Commit(); err != nil {
+//     return err
+// }
 
-tx.Commit()
+// Example: How to query rows
+// rows, err := db.Query("SELECT id, name FROM menu_items")
+// if err != nil {
+//     return nil, err
+// }
+// defer rows.Close()
+//
+// var items []MenuItem
+// for rows.Next() {
+//     var item MenuItem
+//     if err := rows.Scan(&item.ID, &item.Name); err != nil {
+//         return nil, err
+//     }
+//     items = append(items, item)
+// }
+//
+// if err = rows.Err(); err != nil {
+//     return nil, err
+// }
 
-rows, _ := db.Query("SELECT id,name FROM menu_items")
-defet rows.Close()
+// Example: How to work with JSONB
+// var customization map[string]interface{}
+// var jsonData []byte
+// err := row.Scan(&jsonData)
+// if err != nil {
+//     return err
+// }
+// if err = json.Unmarshal(jsonData, &customization); err != nil {
+//     return err
+// }
 
-var items []MenuItem
-for rows.Next() {
-	var item MenuItem
-	rows.Scan(&item.Id, & item.Name)
-	items = append(items, item) 
-}
-
-var customization map[string]interface{}
-var jsonData []byte 
-row.Scan(&jsonData)
-json.Unmarahal(jsonData, &customization)
-
-jsonData, _ := json.Marshal(customization)
-db.Exes("INSERT .... VALUES (%1)", jsonData)
-}
+// Storing JSON:
+// jsonData, err := json.Marshal(customization)
+// if err != nil {
+//     return err
+// }
+// _, err = db.Exec("INSERT INTO ... VALUES ($1)", jsonData)

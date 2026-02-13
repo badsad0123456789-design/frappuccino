@@ -1,8 +1,8 @@
 package service
 
 import (
-	"cofe/internal/models"    // ← ИСПРАВЬТЕ путь!
-	"cofe/storage/repository" // ← ИСПРАВЬТЕ путь!
+	"cofe/internal/models"
+	"cofe/storage/repository"
 	"database/sql"
 	"fmt"
 	"strings"
@@ -29,9 +29,9 @@ func NewOrderService(db *sql.DB, orderRepo repository.OrderRepository) *OrderSer
 	}
 }
 
-// CreateOrder - создание заказа
+// CreateOrder - create order
 func (s *OrderServiceImpl) CreateOrder(order *models.Order) error {
-	// 1. ВАЛИДАЦИЯ
+	// 1. VALIDATION
 	order.CustomerName = strings.TrimSpace(order.CustomerName)
 	if order.CustomerName == "" {
 		return fmt.Errorf("customer_name cannot be empty")
@@ -50,27 +50,27 @@ func (s *OrderServiceImpl) CreateOrder(order *models.Order) error {
 		}
 	}
 
-	// 2. ПОДСЧЕТ TOTAL AMOUNT
+	// 2. CALCULATE TOTAL AMOUNT
 	var totalAmount float64
 	for _, item := range order.Items {
 		totalAmount += item.PriceAtOrder * float64(item.Quantity)
 	}
 	order.TotalAmount = totalAmount
 
-	// 3. УСТАНОВКА НАЧАЛЬНОГО СТАТУСА
+	// 3. SET INITIAL STATUS
 	order.Status = "open"
 
-	// 4. СОЗДАНИЕ В БД
-	// Repository создаст order + order_items в транзакции
+	// 4. CREATE IN DB
+	// Repository will create order + order_items in transaction
 	return s.orderRepo.Create(order)
 }
 
-// GetAllOrders - получить все заказы
+// GetAllOrders - get all orders
 func (s *OrderServiceImpl) GetAllOrders() ([]*models.Order, error) {
 	return s.orderRepo.GetAll()
 }
 
-// GetOrderByID - получить заказ по ID
+// GetOrderByID - get order by ID
 func (s *OrderServiceImpl) GetOrderByID(id int) (*models.Order, error) {
 	if id <= 0 {
 		return nil, fmt.Errorf("invalid order id")
@@ -78,9 +78,9 @@ func (s *OrderServiceImpl) GetOrderByID(id int) (*models.Order, error) {
 	return s.orderRepo.GetByID(id)
 }
 
-// UpdateOrder - обновление заказа
+// UpdateOrder - update order
 func (s *OrderServiceImpl) UpdateOrder(id int, order *models.Order) error {
-	// 1. ВАЛИДАЦИЯ
+	// 1. VALIDATION
 	if id <= 0 {
 		return fmt.Errorf("invalid order id")
 	}
@@ -90,7 +90,7 @@ func (s *OrderServiceImpl) UpdateOrder(id int, order *models.Order) error {
 		return fmt.Errorf("customer_name cannot be empty")
 	}
 
-	// 2. ПРОВЕРКА ЧТО ЗАКАЗ СУЩЕСТВУЕТ
+	// 2. CHECK THAT ORDER EXISTS
 	existing, err := s.orderRepo.GetByID(id)
 	if err != nil {
 		return err
@@ -99,23 +99,23 @@ func (s *OrderServiceImpl) UpdateOrder(id int, order *models.Order) error {
 		return fmt.Errorf("order not found")
 	}
 
-	// 3. НЕЛЬЗЯ МЕНЯТЬ ЗАКРЫТЫЙ ЗАКАЗ
+	// 3. CANNOT UPDATE CLOSED ORDER
 	if existing.Status == "closed" {
 		return fmt.Errorf("cannot update closed order")
 	}
 
-	// 4. ОБНОВИТЬ
+	// 4. UPDATE
 	order.ID = id
 	return s.orderRepo.Update(order)
 }
 
-// DeleteOrder - удаление заказа
+// DeleteOrder - delete order
 func (s *OrderServiceImpl) DeleteOrder(id int) error {
 	if id <= 0 {
 		return fmt.Errorf("invalid order id")
 	}
 
-	// Проверить что заказ не закрыт
+	// Check that order is not closed
 	order, err := s.orderRepo.GetByID(id)
 	if err != nil {
 		return err
@@ -130,13 +130,13 @@ func (s *OrderServiceImpl) DeleteOrder(id int) error {
 	return s.orderRepo.Delete(id)
 }
 
-// CloseOrder - закрытие заказа (УПРОЩЕННАЯ ВЕРСИЯ!)
+// CloseOrder - close order (SIMPLIFIED VERSION!)
 func (s *OrderServiceImpl) CloseOrder(id int) error {
 	if id <= 0 {
 		return fmt.Errorf("invalid order id")
 	}
 
-	// 1. Получить заказ
+	// 1. Get order
 	order, err := s.orderRepo.GetByID(id)
 	if err != nil {
 		return fmt.Errorf("failed to get order: %v", err)
@@ -145,22 +145,22 @@ func (s *OrderServiceImpl) CloseOrder(id int) error {
 		return fmt.Errorf("order not found")
 	}
 
-	// 2. Проверить статус
+	// 2. Check status
 	if order.Status == "closed" {
 		return fmt.Errorf("order is already closed")
 	}
 
-	// 3. ПРОСТО ОБНОВИТЬ СТАТУС!
-	// Триггер в БД сам:
-	// - Проверит хватает ли ингредиентов
-	// - Обновит inventory
-	// - Создаст запись в inventory_transactions
-	// - Создаст запись в order_status_history
+	// 3. JUST UPDATE STATUS!
+	// Database trigger will automatically:
+	// - Check if there are enough ingredients
+	// - Update inventory
+	// - Create record in inventory_transactions
+	// - Create record in order_status_history
 
 	err = s.orderRepo.UpdateStatus(id, "closed")
 	if err != nil {
-		// Если триггер выбросил ошибку (не хватает inventory),
-		// она вернется сюда
+		// If trigger throws error (not enough inventory),
+		// it will be returned here
 		return fmt.Errorf("failed to close order: %v", err)
 	}
 
