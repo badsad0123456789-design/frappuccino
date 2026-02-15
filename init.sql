@@ -1,3 +1,4 @@
+CREATE DATABASE latte;
 CREATE TYPE order_status AS ENUM ('open', 'closed', 'canceled', 'accepted', 'rejected');
 
 
@@ -291,6 +292,58 @@ BEFORE UPDATE ON orders
 FOR EACH ROW
 EXECUTE FUNCTION log_status_change();
 
+-- 1. Функция для пересчета общей суммы заказа
+CREATE OR REPLACE FUNCTION update_order_total_amount()
+RETURNS TRIGGER AS $$
+BEGIN
+    -- Обновляем total_amount в таблице orders, суммируя все позиции этого заказа
+    UPDATE orders 
+    SET total_amount = (
+        SELECT COALESCE(SUM(price_at_order * quantity), 0) 
+        FROM order_items 
+        WHERE order_id = NEW.order_id
+    )
+    WHERE id = NEW.order_id;
+    
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+-- 2. Вешаем триггер на таблицу order_items
+-- Он срабатывает ПОСЛЕ (AFTER) того, как товар добавлен, чтобы сумма уже была в базе
+DROP TRIGGER IF EXISTS trigger_update_total ON order_items;
+CREATE TRIGGER trigger_update_total
+AFTER INSERT OR UPDATE ON order_items
+FOR EACH ROW 
+EXECUTE FUNCTION update_order_total_amount();
+
+-- 1. Создаем функцию, которая ищет цену в меню
+CREATE OR REPLACE FUNCTION fill_order_item_price()
+RETURNS TRIGGER AS $$
+BEGIN
+    -- Проверяем: если цена не передана (равна 0 или NULL)
+    IF NEW.price_at_order IS NULL OR NEW.price_at_order = 0 THEN
+        -- Берем цену из таблицы menu_items по ID товара
+        SELECT price INTO NEW.price_at_order 
+        FROM menu_items 
+        WHERE id = NEW.menu_item_id;
+    END IF;
+
+    -- Если товар не найден в меню, можно выкинуть ошибку (опционально)
+    IF NEW.price_at_order IS NULL THEN
+        RAISE EXCEPTION 'Item with ID % not found in menu', NEW.menu_item_id;
+    END IF;
+
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+-- 2. Вешаем эту функцию на таблицу order_items
+-- Она сработает ДО того, как строка будет записана в базу (BEFORE INSERT)
+CREATE TRIGGER trigger_auto_fill_price
+BEFORE INSERT ON order_items
+FOR EACH ROW
+EXECUTE FUNCTION fill_order_item_price();
 
 CREATE OR REPLACE FUNCTION update_inventory_on_order_close()
 RETURNS TRIGGER AS $$

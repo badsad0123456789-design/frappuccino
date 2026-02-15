@@ -3,7 +3,9 @@ package config
 import (
 	"database/sql"
 	"fmt"
+	"log"
 	"os"
+	"time"
 
 	_ "github.com/lib/pq"
 )
@@ -37,16 +39,24 @@ func InitDB() (*sql.DB, error) {
 	connStr := fmt.Sprintf("host=%s port=%s user=%s password=%s dbname=%s sslmode=disable",
 		host, port, user, password, dbname)
 
+	log.Println("Строка подключения к БД:", connStr)
+
 	db, err := sql.Open("postgres", connStr)
 	if err != nil {
 		return nil, err
 	}
 
-	if err = db.Ping(); err != nil {
-		return nil, err
+	for i := 0; i < 5; i++ {
+		err = db.Ping()
+		if err == nil {
+			log.Println("Успешное подключение к базе данных.")
+			return db, nil
+		}
+		log.Printf("Попытка %d: база данных недоступна, повтор через 2 секунды...\n", i+1)
+		time.Sleep(2 * time.Second)
 	}
 
-	return db, nil
+	return nil, fmt.Errorf("не удалось подключиться к базе данных: %v", err)
 }
 
 // Example: How to use transactions in Go
